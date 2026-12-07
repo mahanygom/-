@@ -1,0 +1,6 @@
+{
+  "name": "DriveSense Context Lab",
+  "description": "محرك ذكي لاكتشاف دخول السيارة وبدء القيادة مع احترام المكالمات والمحادثات قبل تشغيل أي صوت أو واجهة.",
+  "requestFramePermissions": ["microphone", "geolocation"],
+  "majorCapabilities": []
+}

@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer sound wave arcs around crescent -->
+    <path
+        android:pathData="M35,33 C30.5,38 30.5,47 35,52"
+        android:strokeColor="#B45309"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M40,36 C36.8,39.8 36.8,45.2 40,49"
+        android:strokeColor="#D97706"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M73,33 C77.5,38 77.5,47 73,52"
+        android:strokeColor="#B45309"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M68,36 C71.2,39.8 71.2,45.2 68,49"
+        android:strokeColor="#D97706"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round" />
+
+    <!-- Warm Amber Gold Crescent Moon -->
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M56.8,31.2 C50.5,32.2 45.8,37.6 45.8,44.1 C45.8,51.2 51.6,57.0 58.7,57.0 C61.9,57.0 64.9,55.8 67.1,53.8 C64.9,54.4 62.6,54.1 60.4,52.8 C54.9,49.6 53.0,42.5 56.2,37.0 C57.3,35.1 58.9,33.6 60.8,32.6 C59.5,31.8 58.2,31.3 56.8,31.2 Z" />
+
+    <!-- Glowing Sky-Blue Highway Perspective Lines -->
+    <path
+        android:pathData="M24,80 L51.5,58.5"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M31.5,82 L52.5,58.5"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M84,80 L56.5,58.5"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M76.5,82 L55.5,58.5"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round" />
+
+    <!-- Center Dashed Road Line -->
+    <path
+        android:pathData="M54,61 L54,65"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M54,68.5 L54,73.5"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M54,77.5 L54,83"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round" />
+</vector>
