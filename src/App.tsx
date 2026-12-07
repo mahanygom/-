@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Globe, Bluetooth, BookOpen, Car, CheckCircle2, Clock, Compass, Mic, Moon, Music2, Navigation, PauseCircle, Phone, PhoneCall, Play, RotateCcw, ShieldAlert, ShieldCheck, Square, Upload, UserCheck, Volume2, VolumeX, X } from 'lucide-react';
+import { Globe, Bluetooth, BookOpen, Car, CheckCircle2, Clock, Compass, LayoutGrid, Mic, Moon, Music2, Navigation, PauseCircle, Phone, PhoneCall, Play, RotateCcw, ShieldAlert, ShieldCheck, Square, Upload, UserCheck, Volume2, VolumeX, X } from 'lucide-react';
 import {
   DEFAULT_RULES,
   DEFAULT_SIGNALS,
@@ -30,6 +30,8 @@ import { DecisionDiagram } from './components/DecisionDiagram';
 import { RulesAndMobileView } from './components/RulesAndMobileView';
 import { AndroidProjectView } from './components/AndroidProjectView';
 import { LogoMark } from './components/LogoMark';
+import { EmeraldSacredStage } from './components/EmeraldSacredStage';
+import { UiDesignGallery } from './components/UiDesignGallery';
 
 type ActiveTab = 'lab' | 'diagram' | 'rules' | 'android';
 
@@ -77,6 +79,7 @@ export default function App() {
   const [signals, setSignals] = useState<Signals>(DEFAULT_SIGNALS);
   const [rules, setRules] = useState<EngineRules>(loadSavedRules);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const [showDesignGallery, setShowDesignGallery] = useState<boolean>(false);
   const [now, setNow] = useState<number>(() => Date.now());
 
   const [timing, setTiming] = useState<EngineTiming>({
@@ -589,32 +592,32 @@ export default function App() {
   const scenarios = useMemo(() => getScenarios(lang), [lang]);
 
   return (
-    <div className="min-h-screen bg-[#0B0F17] text-slate-100 flex flex-col">
-      {/* Top Navigation Bar — 3-Zone Contract */}
-      <header className="border-b border-slate-800/90 bg-[#0B0F17]/95 backdrop-blur-sm sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-6">
+    <div className="min-h-screen bg-[#071D17] text-slate-100 flex flex-col">
+      {/* Top Navigation Bar — Responsive 3-Zone Header */}
+      <header className="border-b border-[#C9A961]/30 bg-[#071D17]/95 backdrop-blur-sm sticky top-0 z-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           {/* Zone 1: Brand Lockup with Custom Logo */}
           <button
             type="button"
             onClick={() => setActiveTab('lab')}
-            className="inline-flex items-center gap-2.5 text-base sm:text-lg font-bold tracking-tight text-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2.5 text-base sm:text-lg font-bold tracking-tight text-[#F4DC94] whitespace-nowrap shrink-0 cursor-pointer"
           >
             <LogoMark className="w-8 h-8 shrink-0" />
             <span>{isEn ? 'Duaa AlSafar Smart' : 'دعاء السفر الذكي'}</span>
           </button>
 
-          {/* Zone 2: Concise single-line navigation links */}
+          {/* Zone 2 (Desktop): Concise single-line navigation links */}
           <nav
             aria-label={isEn ? 'Main Navigation' : 'التنقل الرئيسي'}
-            className="flex items-center gap-5 overflow-x-auto"
+            className="hidden md:flex items-center gap-5"
           >
             <button
               type="button"
               onClick={() => setActiveTab('lab')}
               className={`py-1.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'lab'
-                  ? 'border-sky-400 text-slate-50'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
+                  ? 'border-[#E6CA82] text-[#F4DC94]'
+                  : 'border-transparent text-[#9CC4B5] hover:text-[#F4DC94]'
               }`}
             >
               {isEn ? 'Interactive Lab' : 'المختبر التفاعلي'}
@@ -624,8 +627,8 @@ export default function App() {
               onClick={() => setActiveTab('diagram')}
               className={`py-1.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'diagram'
-                  ? 'border-sky-400 text-slate-50'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
+                  ? 'border-[#E6CA82] text-[#F4DC94]'
+                  : 'border-transparent text-[#9CC4B5] hover:text-[#F4DC94]'
               }`}
             >
               {isEn ? 'Decision Map' : 'خريطة القرار'}
@@ -635,8 +638,8 @@ export default function App() {
               onClick={() => setActiveTab('rules')}
               className={`py-1.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'rules'
-                  ? 'border-sky-400 text-slate-50'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
+                  ? 'border-[#E6CA82] text-[#F4DC94]'
+                  : 'border-transparent text-[#9CC4B5] hover:text-[#F4DC94]'
               }`}
             >
               {isEn ? 'Rules & Mobile' : 'القواعد والموبايل'}
@@ -646,8 +649,8 @@ export default function App() {
               onClick={() => setActiveTab('android')}
               className={`py-1.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'android'
-                  ? 'border-sky-400 text-slate-50'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
+                  ? 'border-[#E6CA82] text-[#F4DC94]'
+                  : 'border-transparent text-[#9CC4B5] hover:text-[#F4DC94]'
               }`}
             >
               {isEn ? 'Android Project' : 'مشروع الأندرويد'}
@@ -659,7 +662,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setLang((prev) => (prev === 'ar' ? 'en' : 'ar'))}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-sky-300 bg-[#121824] hover:bg-slate-800 border border-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#E6CA82] bg-[#0A2720] hover:bg-[#0F352B] border border-[#C9A961]/40 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Globe className="w-3.5 h-3.5" />
               {isEn ? 'العربية' : 'English'}
@@ -668,7 +671,7 @@ export default function App() {
             <button
               type="button"
               onClick={resetSession}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-100 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#F4DC94] bg-[#0A2720] hover:bg-[#0F352B] border border-[#C9A961]/40 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">
@@ -677,6 +680,34 @@ export default function App() {
             </button>
           </div>
         </div>
+
+        {/* Mobile Sub-Navigation (prevents clipping on narrow screens) */}
+        <nav
+          aria-label={isEn ? 'Mobile Navigation' : 'التنقل على الهاتف'}
+          className="flex md:hidden items-center justify-between gap-2 px-4 border-t border-[#C9A961]/20 overflow-x-auto"
+        >
+          {(
+            [
+              { id: 'lab', ar: 'الرئيسية والمختبر', en: 'Cockpit & Lab' },
+              { id: 'diagram', ar: 'خريطة القرار', en: 'Decision Map' },
+              { id: 'rules', ar: 'القواعد والموبايل', en: 'Rules' },
+              { id: 'android', ar: 'مشروع الأندرويد', en: 'Android APK' },
+            ] as { id: ActiveTab; ar: string; en: string }[]
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`py-2.5 px-2 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === tab.id
+                  ? 'border-[#E6CA82] text-[#F4DC94]'
+                  : 'border-transparent text-[#9CC4B5] hover:text-[#F4DC94]'
+              }`}
+            >
+              {isEn ? tab.en : tab.ar}
+            </button>
+          ))}
+        </nav>
       </header>
 
       {/* Main Content */}
@@ -700,50 +731,106 @@ export default function App() {
           <AndroidProjectView lang={lang} />
         ) : (
           <>
-            {/* Intro Headline */}
+            {showDesignGallery && (
+              <UiDesignGallery
+                lang={lang}
+                onClose={() => setShowDesignGallery(false)}
+              />
+            )}
+
+            <EmeraldSacredStage
+              lang={lang}
+              signals={signals}
+              rules={rules}
+              evaluation={evaluation}
+              duaaStatus={duaaStatus}
+              duaaProgress={duaaProgress}
+              soundEnabled={soundEnabled}
+              customAudioName={customAudioName}
+              onToggleSound={() => {
+                const next = !soundEnabled;
+                setSoundEnabled(next);
+                if (!next) {
+                  stopDuaaPlayback();
+                  setDuaaStatus('idle');
+                }
+              }}
+              onPlayDuaa={() =>
+                triggerDuaaPlayback(
+                  isEn
+                    ? 'Manual Travel Duaa playback'
+                    : 'تشغيل دعاء السفر يدوياً',
+                  false,
+                )
+              }
+              onStopDuaa={() => {
+                stopDuaaPlayback();
+                setDuaaStatus('completed');
+              }}
+              onPickAudio={() => fileInputRef.current?.click()}
+              onClearCustomAudio={clearCustomAudio}
+              onUpdateSignals={(patch) => updateSignals(patch)}
+            />
+
+            {/* Intro Headline & Quick Settings */}
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div className="max-w-2xl space-y-2">
-                <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-50 [text-wrap:balance]">
+                <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-50 [text-wrap:balance]">
                   {isEn
                     ? 'Auto-Play Travel Duaa When Driving Starts'
                     : 'تشغيل دعاء السفر تلقائياً عند بدء القيادة'}
                 </h1>
-                <p className="text-sm sm:text-base text-slate-400 leading-relaxed">
+                <p className="text-sm text-slate-400 leading-relaxed">
                   {isEn
                     ? 'Plays Travel Duaa only after confirming you entered your own car and started moving, while blocking or pausing immediately during calls.'
                     : 'يشتغل دعاء السفر فقط عندما يتأكد المحرك من ركوبك سيارتك وانطلاقها، ويمتنع تماماً أو يتوقف فوراً إذا كنت في مكالمة.'}
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !soundEnabled;
-                  setSoundEnabled(next);
-                  if (!next) {
-                    stopDuaaPlayback();
-                    setDuaaStatus('idle');
-                  }
-                }}
-                className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  soundEnabled
-                    ? 'bg-sky-500/10 border-sky-500/40 text-sky-300'
-                    : 'bg-[#121824] border-slate-800 text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                {soundEnabled ? (
-                  <Volume2 className="w-4 h-4" />
-                ) : (
-                  <VolumeX className="w-4 h-4" />
-                )}
-                {soundEnabled
-                  ? isEn
-                    ? 'Auto Duaa Audio Enabled'
-                    : 'التشغيل الصوتي للدعاء مُفعل'
-                  : isEn
-                    ? 'Audio Muted'
-                    : 'التشغيل الصوتي صامت'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowDesignGallery((prev) => !prev)}
+                  className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    showDesignGallery
+                      ? 'bg-sky-500/15 border-sky-500/50 text-sky-200'
+                      : 'bg-[#101723] border-slate-800 text-slate-300 hover:border-slate-700'
+                  }`}
+                >
+                  <LayoutGrid className="w-4 h-4" />
+                  {isEn ? 'App UI Designs (4)' : 'تصاميم التطبيق (4)'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !soundEnabled;
+                    setSoundEnabled(next);
+                    if (!next) {
+                      stopDuaaPlayback();
+                      setDuaaStatus('idle');
+                    }
+                  }}
+                  className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    soundEnabled
+                      ? 'bg-sky-500/10 border-sky-500/40 text-sky-300'
+                      : 'bg-[#101723] border-slate-800 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {soundEnabled ? (
+                    <Volume2 className="w-4 h-4" />
+                  ) : (
+                    <VolumeX className="w-4 h-4" />
+                  )}
+                  {soundEnabled
+                    ? isEn
+                      ? 'Auto Duaa Audio Enabled'
+                      : 'التشغيل الصوتي للدعاء مُفعل'
+                    : isEn
+                      ? 'Audio Muted'
+                      : 'التشغيل الصوتي صامت'}
+                </button>
+              </div>
             </div>
 
             {/* Active Scenario Playback Notice */}

@@ -227,7 +227,7 @@ class CarMonitorService : Service() {
                     }
                 }
                 evaluateAndPublish()
-                delay(1000L)
+                delay(if (duaaPlayer.isPlaying) 400L else 1000L)
             }
         }
     }
@@ -351,6 +351,8 @@ class CarMonitorService : Service() {
                 reason = result.reason,
                 duaaState = duaaState,
                 duaaPlayedThisTrip = duaaPlayedThisTrip,
+                duaaPositionMs = duaaPlayer.currentPositionMs(),
+                duaaDurationMs = duaaPlayer.durationMs(),
                 withinQuickStopGrace = withinQuickStop,
                 serviceRunning = true
             )

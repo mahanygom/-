@@ -79,6 +79,8 @@ data class DriveSnapshot(
     val reason: String = "في انتظار اتصال بلوتوث سيارتك.",
     val duaaState: DuaaPlaybackState = DuaaPlaybackState.IDLE,
     val duaaPlayedThisTrip: Boolean = false,
+    val duaaPositionMs: Long = 0L,
+    val duaaDurationMs: Long = 0L,
     val withinQuickStopGrace: Boolean = false,
     val serviceRunning: Boolean = false,
     val lastEventLog: List<String> = emptyList()

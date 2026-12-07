@@ -2,12 +2,15 @@
 
 @layer base {
   :root {
+    color-scheme: dark only;
+    forced-color-adjust: none;
     font-family: "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
   }
 
   body {
-    background-color: #0b0f17;
-    color: #f1f5f9;
+    background-color: #071d17;
+    color: #fbf0c9;
+    forced-color-adjust: none;
     font-feature-settings: "tnum" on;
   }
 }

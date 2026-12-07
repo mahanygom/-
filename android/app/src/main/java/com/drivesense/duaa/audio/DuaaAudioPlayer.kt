@@ -156,6 +156,18 @@ class DuaaAudioPlayer(private val context: Context) {
         abandonFocus()
     }
 
+    fun currentPositionMs(): Long {
+        if (!isPlaying) return 0L
+        return runCatching { mediaPlayer?.currentPosition?.toLong()?.coerceAtLeast(0L) ?: 0L }
+            .getOrDefault(0L)
+    }
+
+    fun durationMs(): Long {
+        if (!isPlaying) return 0L
+        return runCatching { mediaPlayer?.duration?.toLong()?.coerceAtLeast(0L) ?: 0L }
+            .getOrDefault(0L)
+    }
+
     private fun abandonFocus() {
         focusRequest?.let { req ->
             audioManager.abandonAudioFocusRequest(req)
