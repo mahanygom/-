@@ -251,14 +251,7 @@ private fun EmeraldSacredApp(resumeTick: Int) {
                     }
                 }
             }
-            @SuppressLint("MissingPermission")
-            runCatching {
-                val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1200L)
-                    .setMinUpdateIntervalMillis(800L)
-                    .setMinUpdateDistanceMeters(0f)
-                    .build()
-                client.requestLocationUpdates(req, callback, Looper.getMainLooper())
-            }
+            startUiLocationUpdates(client, callback)
             onDispose {
                 client.removeLocationUpdates(callback)
             }
@@ -763,8 +756,8 @@ private fun EmeraldHomeScreen(
                 subDetail = if (rules.triggerOnBluetoothImmediately) {
                     if (isEn) "Instant Bluetooth trigger" else "تشغيل فوري بالبلوتوث"
                 } else {
-                    if (isEn) "Triggers at ${rules.speedThresholdKmh.roundToInt()}+ km/h"
-                    else "التفعيل عند ${rules.speedThresholdKmh.roundToInt()} كم/س"
+                    if (isEn) "Triggers at ${rules.speedThresholdKmh}+ km/h"
+                    else "التفعيل عند ${rules.speedThresholdKmh} كم/س"
                 },
                 footerLabel = if (monitorActive) {
                     if (isEn) "MONITOR ACTIVE" else "المراقب يعمل الآن"
@@ -2679,6 +2672,20 @@ private fun loadPairedDevices(context: android.content.Context): List<PairedCarD
     return bonded
         .map { PairedCarDevice(name = it.name ?: it.address, macAddress = it.address) }
         .sortedBy { it.name.lowercase() }
+}
+
+@SuppressLint("MissingPermission")
+private fun startUiLocationUpdates(
+    client: com.google.android.gms.location.FusedLocationProviderClient,
+    callback: LocationCallback
+) {
+    runCatching {
+        val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1200L)
+            .setMinUpdateIntervalMillis(800L)
+            .setMinUpdateDistanceMeters(0f)
+            .build()
+        client.requestLocationUpdates(req, callback, Looper.getMainLooper())
+    }
 }
 
 private fun sendServiceAction(context: android.content.Context, action: String) {
