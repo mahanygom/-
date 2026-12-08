@@ -3,6 +3,7 @@ package com.drivesense.duaa.ui
 import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
+import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -94,7 +95,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import com.drivesense.duaa.R
+import java.io.File
 import com.drivesense.duaa.data.RulesStore
 import com.drivesense.duaa.model.ActiveAudioTrack
 import com.drivesense.duaa.model.AppLanguage
@@ -342,6 +345,9 @@ private fun EmeraldSacredApp(resumeTick: Int) {
                     },
                     onShareApp = {
                         shareSadaqahApp(context, isEn)
+                    },
+                    onShareGuide = {
+                        shareFeaturesGuide(context, isEn)
                     },
                     onDialDeveloper = {
                         val dialIntent = Intent(Intent.ACTION_DIAL).apply {
@@ -1804,6 +1810,7 @@ private fun DedicationScreen(
     onRequestPermissions: () -> Unit,
     onRequestBatteryExemption: () -> Unit,
     onShareApp: () -> Unit,
+    onShareGuide: () -> Unit,
     onDialDeveloper: () -> Unit
 ) {
     Column(
@@ -1895,10 +1902,63 @@ private fun DedicationScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = SacredGoldMid)
                 ) {
                     Text(
-                        text = if (isEn) "Share App as Sadaqah Jariyah" else "مشاركة التطبيق كصدقة جارية",
+                        text = if (isEn) {
+                            "Share Installable App File (APK)"
+                        } else {
+                            "مشاركة ملف التطبيق للتثبيت (APK)"
+                        },
                         color = EmeraldBg,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        // Complete App Guide & Features Card
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = EmeraldSurface,
+            border = BorderStroke(1.dp, SacredGold.copy(alpha = 0.45f))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = if (isEn) {
+                        "About the App & All Features"
+                    } else {
+                        "شرح البرنامج ومميزاته — ماذا يقدم؟"
+                    },
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SacredGoldLight
+                )
+                Text(
+                    text = appFeaturesSummaryText(isEn),
+                    fontSize = 12.sp,
+                    lineHeight = 20.sp,
+                    color = MintSecondary
+                )
+                OutlinedButton(
+                    onClick = onShareGuide,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, SacredGold.copy(alpha = 0.55f))
+                ) {
+                    Text(
+                        text = if (isEn) {
+                            "Share Written Features Guide"
+                        } else {
+                            "مشاركة شرح ومميزات البرنامج نصياً"
+                        },
+                        color = SacredGoldLight,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
@@ -2252,11 +2312,71 @@ private fun requestIgnoreBatteryOptimization(context: android.content.Context) {
     }
 }
 
-private fun shareSadaqahApp(context: android.content.Context, isEn: Boolean) {
-    val text = if (isEn) {
-        "Duaa AlSafar Smart — Automatically plays Travel Duaa and Morning/Evening Adhkar in Sheikh Mishary Rashid Alafasy's voice when driving. Sadaqah Jariyah for Gaber Mohamed Mehany, please keep him in your prayers."
+private fun appFeaturesSummaryText(isEn: Boolean): String {
+    return if (isEn) {
+        """
+        • Instant Auto-Play in Your Car: Plays Travel Duaa automatically the moment your phone connects to your saved car Bluetooth (without requiring GPS movement).
+        • Watch & Earbuds Isolation: Connecting or disconnecting smartwatches or earbuds never interrupts or cancels your car session.
+        • Unified Voice (Sheikh Mishary Rashid Alafasy): Works 100% offline for Travel Duaa, Short Riding Duaa, Return Phrase (Ayiboon Ta’iboon), and Morning & Evening Adhkar.
+        • Respects Calls & Other Audio: Never plays during active calls, stops immediately if a call arrives, and softly ducks Quran/Maps audio during Duaa.
+        • Smart Trip Rules: Plays once per trip, skips quick fuel/errand stops, lowers volume automatically at night (12–5 AM), and appends the Return phrase after 2+ hours away.
+        • Extra Tools: Electronic Tasbeeh counter, Trip Dhikr counter, Home Screen Widget, Quick Settings Tile, custom audio picker, and Samsung battery exemption helper.
+        """.trimIndent()
     } else {
-        "تطبيق دعاء السفر الذكي — يشغل دعاء السفر وأذكار الصباح والمساء تلقائياً بصوت الشيخ مشاري راشد العفاسي عند ركوب السيارة.\nصدقة جارية على روح والدي جابر محمد مهني — نسألكم الدعاء له بالرحمة والمغفرة."
+        """
+        • التشغيل التلقائي عند ركوب سيارتك: يعمل دعاء السفر تلقائياً فور اتصال الهاتف ببلوتوث سيارتك المسجلة (مع إمكانية العمل دون انتظار سرعة GPS) ومرة واحدة فقط في الرحلة.
+        • عزل الساعة والسماعة: فصل أو اتصال الساعة الذكية أو سماعات الأذن لا يوقف الدعاء ولا يلغي اتصال السيارة.
+        • صوت موحد للشيخ مشاري راشد العفاسي (أوفلاين): يشمل دعاء السفر الكامل، دعاء الركوب المختصر للمشاوير السريعة، ذكر الرجوع (آيبون تائبون)، وأذكار الصباح والمساء كاملة مع إمكانية تشغيلها تلقائياً بعد الدعاء.
+        • احترام المكالمات والخرائط: يتوقف فوراً عند وجود مكالمة أو ورود اتصال جديد، ويخفض صوت القرآن أو خرائط جوجل مؤقتاً وقت الدعاء ثم يعيده، مع خفض الصوت تلقائياً بالليل (12 ص – 5 ص).
+        • حماية من التكرار وذكر الرجوع: يتجاهل التوقفات السريعة (مثل محطة البنزين)، ويضيف ذكر الرجوع تلقائياً إذا غبت عن السيارة ساعتين أو أكثر.
+        • أدوات مساعدة: سبحة إلكترونية، عداد رحلات الذكر، ويدجت للشاشة الرئيسية، زر في شريط الإعدادات السريعة، اختيار ملف صوتي مخصص، واستثناء بطارية سامسونج.
+        """.trimIndent()
+    }
+}
+
+private fun shareSadaqahApp(context: android.content.Context, isEn: Boolean) {
+    val shareResult = runCatching {
+        val sourceApk = File(context.applicationInfo.sourceDir)
+        val shareDir = File(context.cacheDir, "shared_apk").apply { mkdirs() }
+        val targetApk = File(shareDir, "Duaa-AlSafar-Smart.apk")
+        sourceApk.inputStream().use { input ->
+            targetApk.outputStream().use { output ->
+                input.copyTo(output)
+            }
+        }
+        val apkUri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            targetApk
+        )
+        Intent(Intent.ACTION_SEND).apply {
+            type = "application/vnd.android.package-archive"
+            putExtra(Intent.EXTRA_STREAM, apkUri)
+            putExtra(Intent.EXTRA_TITLE, "Duaa-AlSafar-Smart.apk")
+            clipData = ClipData.newRawUri("Duaa-AlSafar-Smart.apk", apkUri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
+    shareResult.onSuccess { sendIntent ->
+        runCatching {
+            context.startActivity(
+                Intent.createChooser(
+                    sendIntent,
+                    if (isEn) "Share App File (APK)" else "مشاركة ملف التطبيق (APK)"
+                )
+            )
+        }
+    }.onFailure {
+        shareFeaturesGuide(context, isEn)
+    }
+}
+
+private fun shareFeaturesGuide(context: android.content.Context, isEn: Boolean) {
+    val text = if (isEn) {
+        "Duaa AlSafar Smart — App Features:\n${appFeaturesSummaryText(true)}\n\nOngoing Charity (Sadaqah Jariyah) for Gaber Mohamed Mehany."
+    } else {
+        "تطبيق دعاء السفر الذكي — شرح ومميزات التطبيق:\n${appFeaturesSummaryText(false)}\n\nصدقة جارية على روح والدي جابر محمد مهني — نسألكم الدعاء له بالرحمة والمغفرة."
     }
     val sendIntent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
@@ -2266,7 +2386,7 @@ private fun shareSadaqahApp(context: android.content.Context, isEn: Boolean) {
         context.startActivity(
             Intent.createChooser(
                 sendIntent,
-                if (isEn) "Share App" else "مشاركة التطبيق"
+                if (isEn) "Share App Guide" else "مشاركة شرح البرنامج"
             )
         )
     }

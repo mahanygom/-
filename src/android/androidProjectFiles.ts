@@ -17,6 +17,7 @@ import widgetBtnGoldXml from '../../android/app/src/main/res/drawable/duaa_widge
 import widgetBtnOutlineXml from '../../android/app/src/main/res/drawable/duaa_widget_btn_outline.xml?raw';
 import widgetLayoutXml from '../../android/app/src/main/res/layout/duaa_widget.xml?raw';
 import widgetInfoXml from '../../android/app/src/main/res/xml/duaa_widget_info.xml?raw';
+import filePathsXml from '../../android/app/src/main/res/xml/file_paths.xml?raw';
 import icLauncherXml from '../../android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml?raw';
 import icLauncherRoundXml from '../../android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml?raw';
 import modelsKt from '../../android/app/src/main/java/com/drivesense/duaa/model/DriveContextModels.kt?raw';
@@ -127,6 +128,12 @@ export const ANDROID_PROJECT_FILES: AndroidProjectFile[] = [
     label: 'duaa_widget_info.xml',
     category: 'manifest',
     content: widgetInfoXml,
+  },
+  {
+    path: 'app/src/main/res/xml/file_paths.xml',
+    label: 'file_paths.xml (مشاركة ملف التثبيت APK)',
+    category: 'manifest',
+    content: filePathsXml,
   },
   {
     path: 'app/src/main/res/drawable/duaa_widget_bg.xml',
