@@ -27,6 +27,11 @@ export function useRealSensors({
   const watchIdRef = useRef<number | null>(null);
   const lastVoiceActiveRef = useRef<boolean>(false);
   const voiceHoldUntilRef = useRef<number>(0);
+  const lastGpsSampleRef = useRef<{
+    lat: number;
+    lon: number;
+    ts: number;
+  } | null>(null);
 
   const stopMic = useCallback(() => {
     if (rafRef.current !== null) {
@@ -119,6 +124,7 @@ export function useRealSensors({
       navigator.geolocation.clearWatch(watchIdRef.current);
       watchIdRef.current = null;
     }
+    lastGpsSampleRef.current = null;
     setGpsEnabled(false);
     setGpsAccuracy(null);
   }, []);
@@ -138,9 +144,31 @@ export function useRealSensors({
       (pos) => {
         setGpsAccuracy(Math.round(pos.coords.accuracy));
         const speedMps = pos.coords.speed;
+        const nowTs = pos.timestamp || Date.now();
         if (typeof speedMps === 'number' && !Number.isNaN(speedMps)) {
-          onSpeedChange(Math.max(0, Math.round(speedMps * 3.6)));
+          const kmh = Math.round(speedMps * 3.6);
+          onSpeedChange(kmh < 2 ? 0 : Math.min(220, kmh));
+        } else {
+          const prev = lastGpsSampleRef.current;
+          if (prev) {
+            const dtSec = (nowTs - prev.ts) / 1000;
+            if (dtSec >= 0.8 && dtSec <= 15 && pos.coords.accuracy <= 45) {
+              const distM = haversineMeters(
+                prev.lat,
+                prev.lon,
+                pos.coords.latitude,
+                pos.coords.longitude,
+              );
+              const kmh = distM >= 2.5 ? Math.round((distM / dtSec) * 3.6) : 0;
+              onSpeedChange(kmh < 2 ? 0 : Math.min(220, kmh));
+            }
+          }
         }
+        lastGpsSampleRef.current = {
+          lat: pos.coords.latitude,
+          lon: pos.coords.longitude,
+          ts: nowTs,
+        };
       },
       () => {
         setGpsError('تعذر قراءة الموقع (تأكد من تفعيل إذن الموقع).');
@@ -203,4 +231,23 @@ export function useRealSensors({
     toggleGps,
     batterySupported,
   };
+}
+
+function haversineMeters(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number,
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const r = 6371000;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  return 2 * r * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }

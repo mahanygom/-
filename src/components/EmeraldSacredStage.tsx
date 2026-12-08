@@ -4,6 +4,7 @@ import {
   Car,
   ChevronDown,
   ChevronUp,
+  Gauge,
   Heart,
   PhoneOff,
   Repeat,
@@ -49,6 +50,7 @@ interface EmeraldSacredStageProps {
   totalDuaaPlaysCount: number;
   tasbeehCount: number;
   shareNotice: string | null;
+  gpsEnabled: boolean;
   onToggleSound: () => void;
   onPlayDuaa: () => void;
   onPlayTrack: (track: Exclude<ActiveAudioTrack, 'custom'>) => void;
@@ -59,6 +61,7 @@ interface EmeraldSacredStageProps {
   onIncrementTasbeeh: () => void;
   onResetTasbeeh: () => void;
   onShareApp: () => void;
+  onToggleGps: () => void;
 }
 
 function formatClock(sec: number): string {
@@ -82,6 +85,7 @@ export function EmeraldSacredStage({
   totalDuaaPlaysCount,
   tasbeehCount,
   shareNotice,
+  gpsEnabled,
   onToggleSound,
   onPlayDuaa,
   onPlayTrack,
@@ -92,6 +96,7 @@ export function EmeraldSacredStage({
   onIncrementTasbeeh,
   onResetTasbeeh,
   onShareApp,
+  onToggleGps,
 }: EmeraldSacredStageProps) {
   const isEn = lang === 'en';
   const [showFullDuaa, setShowFullDuaa] = useState(false);
@@ -167,6 +172,52 @@ export function EmeraldSacredStage({
       className="relative overflow-hidden rounded-2xl border border-[#C9A961]/40 bg-[#061A14] px-3.5 py-5 sm:p-6 shadow-2xl"
     >
       <div className="relative max-w-md mx-auto flex flex-col items-center gap-4">
+        {/* Sleek Top Live Speedometer Strip (Emerald & Gold) */}
+        <button
+          type="button"
+          onClick={onToggleGps}
+          className="w-full rounded-xl border border-[#C9A961]/55 bg-[#09241D] px-4 py-2.5 flex items-center justify-between gap-3 hover:border-[#FCE9A6] transition-colors cursor-pointer shadow-lg"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-[#C9A961]/15 border border-[#C9A961]/45 flex items-center justify-center shrink-0">
+              <Gauge className="w-4 h-4 text-[#FCE9A6]" />
+            </div>
+            <div className="text-start min-w-0">
+              <div className="text-xs font-semibold text-[#FCE9A6] flex items-center gap-1.5">
+                <span
+                  className={`inline-block w-2 h-2 rounded-full ${
+                    gpsEnabled || signals.speedKmh > 0
+                      ? 'bg-emerald-400'
+                      : 'bg-[#DFBE6F]/70'
+                  }`}
+                />
+                <span>{isEn ? 'Live Speed' : 'السرعة الحالية'}</span>
+              </div>
+              <div className="text-[10px] text-[#BFE3D5] truncate">
+                {gpsEnabled
+                  ? isEn
+                    ? 'Live GPS active (tap to pause)'
+                    : 'GPS الحي نشط (اضغط للإيقاف)'
+                  : isEn
+                    ? 'Tap to read live GPS speed'
+                    : 'اضغط لقراءة سرعة GPS الحقيقية'}
+              </div>
+            </div>
+          </div>
+
+          <div
+            dir="ltr"
+            className="flex items-baseline gap-1 px-3 py-1 rounded-lg bg-[#061A14] border border-[#C9A961]/45 shrink-0"
+          >
+            <span className="font-mono-tabular text-xl font-bold text-[#FCE9A6] leading-none">
+              {Math.round(signals.speedKmh)}
+            </span>
+            <span className="text-[10px] font-semibold text-[#BFE3D5]">
+              {isEn ? 'km/h' : 'كم/س'}
+            </span>
+          </div>
+        </button>
+
         {/* Ornate Islamic Gold-Framed Travel Duaa Card (fill="none" SVG lines prevent Samsung Force Dark gray fill inversion) */}
         <div className="relative w-full rounded-2xl bg-[#09241D] px-4 py-6 sm:px-7 sm:py-7 shadow-xl">
           {/* Authentic Geometric Lattice & Pointed Arch Gold SVG Frame */}
@@ -521,10 +572,14 @@ export function EmeraldSacredStage({
                 <div className="text-xs font-medium text-emerald-50 truncate">
                   {bluetoothStatusLabel}
                 </div>
-                <div className="text-[10px] text-[#BFE3D5] font-mono-tabular">
-                  {isEn
-                    ? `${signals.speedKmh} km/h`
-                    : `السرعة: ${signals.speedKmh} كم/س`}
+                <div className="text-[10px] text-[#BFE3D5] truncate">
+                  {rules.triggerOnBluetoothImmediately
+                    ? isEn
+                      ? 'Instant trigger on connect'
+                      : 'تشغيل فوري بالبلوتوث'
+                    : isEn
+                      ? `Triggers at ${rules.speedThresholdKmh}+ km/h`
+                      : `التفعيل عند ${rules.speedThresholdKmh} كم/س`}
                 </div>
               </div>
               <Bluetooth className="w-4 h-4 text-[#E6CA82] shrink-0 mt-0.5" />

@@ -6,9 +6,11 @@ import android.bluetooth.BluetoothManager
 import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.Location
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.OpenableColumns
 import android.provider.Settings
@@ -64,6 +66,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -109,8 +112,14 @@ import com.drivesense.duaa.model.MediaConflictPolicy
 import com.drivesense.duaa.model.PairedCarDevice
 import com.drivesense.duaa.model.UserOverride
 import com.drivesense.duaa.service.CarMonitorService
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -172,6 +181,16 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumeTick += 1
+        if (RulesStore.snapshot.value.serviceRunning) {
+            sendServiceAction(this, CarMonitorService.ACTION_UI_FOREGROUND)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (RulesStore.snapshot.value.serviceRunning) {
+            sendServiceAction(this, CarMonitorService.ACTION_UI_BACKGROUND)
+        }
     }
 }
 
@@ -189,6 +208,61 @@ private fun EmeraldSacredApp(resumeTick: Int) {
     LaunchedEffect(resumeTick) {
         missingPermissions = checkMissingPermissions(context)
         pairedDevices = loadPairedDevices(context)
+    }
+
+    // Keep live GPS speed active while app UI is open, even if background monitor is paused
+    val hasAnyLocation = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.ACCESS_FINE_LOCATION
+    ) == PackageManager.PERMISSION_GRANTED || ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.ACCESS_COARSE_LOCATION
+    ) == PackageManager.PERMISSION_GRANTED
+
+    DisposableEffect(snapshot.serviceRunning, hasAnyLocation, resumeTick) {
+        if (snapshot.serviceRunning) {
+            sendServiceAction(context, CarMonitorService.ACTION_UI_FOREGROUND)
+            onDispose { }
+        } else if (!hasAnyLocation) {
+            onDispose { }
+        } else {
+            val client = LocationServices.getFusedLocationProviderClient(context)
+            var prevLoc: Location? = null
+            val callback = object : LocationCallback() {
+                override fun onLocationResult(result: LocationResult) {
+                    val loc = result.lastLocation ?: return
+                    val rawKmh = when {
+                        loc.hasSpeed() && loc.speed >= 0f -> loc.speed * 3.6f
+                        prevLoc != null -> {
+                            val dt = (loc.time - prevLoc!!.time) / 1000f
+                            val dist = prevLoc!!.distanceTo(loc)
+                            if (dt in 0.5f..12f && loc.accuracy <= 40f && dist >= 2.5f) {
+                                (dist / dt) * 3.6f
+                            } else {
+                                0f
+                            }
+                        }
+                        else -> 0f
+                    }
+                    prevLoc = loc
+                    val kmh = rawKmh.coerceIn(0f, 220f).let { if (it < 1.8f) 0f else it }
+                    RulesStore.updateSnapshot { snap ->
+                        snap.copy(signals = snap.signals.copy(speedKmh = kmh))
+                    }
+                }
+            }
+            @SuppressLint("MissingPermission")
+            runCatching {
+                val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1200L)
+                    .setMinUpdateIntervalMillis(800L)
+                    .setMinUpdateDistanceMeters(0f)
+                    .build()
+                client.requestLocationUpdates(req, callback, Looper.getMainLooper())
+            }
+            onDispose {
+                client.removeLocationUpdates(callback)
+            }
+        }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -654,6 +728,14 @@ private fun EmeraldHomeScreen(
             }
         }
 
+        // Sleek Top Live Speed Strip (clearer & positioned higher up, matching Emerald & Gold theme)
+        SacredLiveSpeedBar(
+            isEn = isEn,
+            speedKmh = snapshot.signals.speedKmh,
+            stateLabel = snapshot.state.label(isEn),
+            hasLocationPermission = !missingPermissions.contains(Manifest.permission.ACCESS_FINE_LOCATION)
+        )
+
         // Sacred Ornamental Gold-Framed Travel Duaa Card
         SacredDuaaFrameCard(
             isEn = isEn,
@@ -678,10 +760,11 @@ private fun EmeraldHomeScreen(
                 } else {
                     if (isEn) "${rules.savedCarMacs.size} Cars Saved" else "${rules.savedCarMacs.size} سيارة مسجلة"
                 },
-                subDetail = if (isEn) {
-                    "Speed: ${snapshot.signals.speedKmh.roundToInt()} km/h"
+                subDetail = if (rules.triggerOnBluetoothImmediately) {
+                    if (isEn) "Instant Bluetooth trigger" else "تشغيل فوري بالبلوتوث"
                 } else {
-                    "السرعة: ${snapshot.signals.speedKmh.roundToInt()} كم/س"
+                    if (isEn) "Triggers at ${rules.speedThresholdKmh.roundToInt()}+ km/h"
+                    else "التفعيل عند ${rules.speedThresholdKmh.roundToInt()} كم/س"
                 },
                 footerLabel = if (monitorActive) {
                     if (isEn) "MONITOR ACTIVE" else "المراقب يعمل الآن"
@@ -1131,6 +1214,145 @@ private fun SacredDuaaFrameCard(
                         fontSize = 11.sp,
                         color = SacredGoldLight
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SacredLiveSpeedBar(
+    isEn: Boolean,
+    speedKmh: Float,
+    stateLabel: String,
+    hasLocationPermission: Boolean
+) {
+    val speedInt = speedKmh.roundToInt().coerceAtLeast(0)
+    val isMoving = speedInt >= 3
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = EmeraldSurface,
+        border = BorderStroke(1.dp, SacredGold.copy(alpha = 0.55f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(EmeraldSurfaceElevated)
+                        .border(1.dp, SacredGold.copy(alpha = 0.45f), RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.size(22.dp)) {
+                        val w = size.width
+                        val h = size.height
+                        drawArc(
+                            color = SacredGoldMid,
+                            startAngle = 150f,
+                            sweepAngle = 240f,
+                            useCenter = false,
+                            topLeft = Offset(w * 0.1f, h * 0.12f),
+                            size = Size(w * 0.8f, h * 0.8f),
+                            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                        val ratio = (speedKmh / 120f).coerceIn(0f, 1f)
+                        val angleRad = Math.toRadians((150f + 240f * ratio).toDouble())
+                        val cx = w * 0.5f
+                        val cy = h * 0.52f
+                        val len = w * 0.28f
+                        drawLine(
+                            color = if (isMoving) EmeraldAccent else SacredGoldLight,
+                            start = Offset(cx, cy),
+                            end = Offset(
+                                cx + (cos(angleRad) * len).toFloat(),
+                                cy + (sin(angleRad) * len).toFloat()
+                            ),
+                            strokeWidth = 2.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                        drawCircle(
+                            color = SacredGoldLight,
+                            radius = 2.dp.toPx(),
+                            center = Offset(cx, cy)
+                        )
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        !hasLocationPermission -> CrimsonAlert
+                                        isMoving -> EmeraldAccent
+                                        else -> SacredGoldMid
+                                    }
+                                )
+                        )
+                        Text(
+                            text = if (isEn) "Live Speed" else "السرعة الحالية",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = SacredGoldLight,
+                            maxLines = 1
+                        )
+                    }
+                    Text(
+                        text = if (!hasLocationPermission) {
+                            if (isEn) "Location permission needed" else "مطلوب إذن الموقع للسرعة"
+                        } else {
+                            stateLabel
+                        },
+                        fontSize = 11.sp,
+                        color = MintSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = EmeraldBg,
+                    border = BorderStroke(1.dp, SacredGold.copy(alpha = 0.45f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "$speedInt",
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = SacredGoldLight
+                        )
+                        Text(
+                            text = if (isEn) "km/h" else "كم/س",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MintSecondary,
+                            modifier = Modifier.padding(bottom = 2.dp)
+                        )
+                    }
                 }
             }
         }

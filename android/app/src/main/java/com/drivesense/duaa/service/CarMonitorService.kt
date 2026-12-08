@@ -16,6 +16,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.location.Location
 import android.media.AudioManager
 import android.os.Build
 import android.os.IBinder
@@ -71,6 +72,8 @@ class CarMonitorService : Service() {
         const val ACTION_PLAY_MASAA = "com.drivesense.duaa.action.PLAY_MASAA"
         const val ACTION_STOP_DUAA = "com.drivesense.duaa.action.STOP_DUAA"
         const val ACTION_REFRESH_LANG = "com.drivesense.duaa.action.REFRESH_LANG"
+        const val ACTION_UI_FOREGROUND = "com.drivesense.duaa.action.UI_FOREGROUND"
+        const val ACTION_UI_BACKGROUND = "com.drivesense.duaa.action.UI_BACKGROUND"
 
         const val EXTRA_DEVICE_ADDRESS = "extra_device_address"
         const val EXTRA_DEVICE_NAME = "extra_device_name"
@@ -95,11 +98,13 @@ class CarMonitorService : Service() {
     private var duaaState = DuaaPlaybackState.IDLE
     private var activeAudioTrack = ActiveAudioTrack.DUAA_SAFAR
     private var locationActive = false
+    private var uiVisible = false
+    private var previousLocation: Location? = null
 
     private val locationCallback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
             val loc = result.lastLocation ?: return
-            val speedKmh = if (loc.hasSpeed()) (loc.speed * 3.6f).coerceAtLeast(0f) else 0f
+            val speedKmh = computeSpeedKmh(loc)
             currentSignals = currentSignals.copy(speedKmh = speedKmh)
             evaluateAndPublish()
         }
@@ -235,6 +240,16 @@ class CarMonitorService : Service() {
                 evaluateAndPublish()
                 DuaaWidgetProvider.updateAllWidgets(this)
             }
+            ACTION_UI_FOREGROUND -> {
+                uiVisible = true
+                startLocationUpdatesIfPermitted()
+            }
+            ACTION_UI_BACKGROUND -> {
+                uiVisible = false
+                if (connectedSavedCarMacs.isEmpty()) {
+                    stopLocationUpdates()
+                }
+            }
         }
         return START_STICKY
     }
@@ -333,9 +348,7 @@ class CarMonitorService : Service() {
                 val prefix = if (isEnglish()) "Saved car connected" else "اتصلت سيارتك"
                 RulesStore.appendLog("${timeNow()} · $prefix: ${name ?: mac}")
             }
-            if (!rules.triggerOnBluetoothImmediately) {
-                startLocationUpdatesIfPermitted()
-            }
+            startLocationUpdatesIfPermitted()
             evaluateAndPublish()
             DuaaWidgetProvider.updateAllWidgets(this)
             return
@@ -365,7 +378,9 @@ class CarMonitorService : Service() {
             }
             pendingPlaybackJob?.cancel()
             duaaPlayer.stop()
-            stopLocationUpdates()
+            if (!uiVisible) {
+                stopLocationUpdates()
+            }
             duaaPlayedThisTrip = false
             duaaState = DuaaPlaybackState.IDLE
             currentSignals = currentSignals.copy(
@@ -572,16 +587,33 @@ class CarMonitorService : Service() {
             this,
             Manifest.permission.ACCESS_FINE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
-        if (!hasFine) return
+        val hasCoarse = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!hasFine && !hasCoarse) return
 
-        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1500L)
-            .setMinUpdateIntervalMillis(1000L)
+        val priority = if (hasFine) {
+            Priority.PRIORITY_HIGH_ACCURACY
+        } else {
+            Priority.PRIORITY_BALANCED_POWER_ACCURACY
+        }
+        val request = LocationRequest.Builder(priority, 1200L)
+            .setMinUpdateIntervalMillis(800L)
+            .setMinUpdateDistanceMeters(0f)
             .build()
         fusedLocationClient.requestLocationUpdates(
             request,
             locationCallback,
             Looper.getMainLooper()
         )
+        fusedLocationClient.lastLocation.addOnSuccessListener { loc ->
+            if (loc != null && loc.hasSpeed()) {
+                val kmh = (loc.speed * 3.6f).let { if (it < 1.8f) 0f else it }
+                currentSignals = currentSignals.copy(speedKmh = kmh)
+                evaluateAndPublish()
+            }
+        }
         locationActive = true
     }
 
@@ -589,6 +621,27 @@ class CarMonitorService : Service() {
         if (!locationActive) return
         fusedLocationClient.removeLocationUpdates(locationCallback)
         locationActive = false
+        previousLocation = null
+    }
+
+    private fun computeSpeedKmh(loc: Location): Float {
+        val rawSpeed = when {
+            loc.hasSpeed() && loc.speed >= 0f -> loc.speed * 3.6f
+            previousLocation != null -> {
+                val prev = previousLocation!!
+                val dtSec = (loc.time - prev.time) / 1000f
+                val distM = prev.distanceTo(loc)
+                if (dtSec in 0.5f..12f && loc.accuracy <= 40f && distM >= 2.5f) {
+                    (distM / dtSec) * 3.6f
+                } else {
+                    0f
+                }
+            }
+            else -> 0f
+        }
+        previousLocation = loc
+        val clamped = rawSpeed.coerceIn(0f, 220f)
+        return if (clamped < 1.8f) 0f else clamped
     }
 
     @SuppressLint("MissingPermission")

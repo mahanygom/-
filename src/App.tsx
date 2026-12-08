@@ -834,6 +834,7 @@ export default function App() {
               totalDuaaPlaysCount={totalDuaaPlaysCount}
               tasbeehCount={tasbeehCount}
               shareNotice={shareNotice}
+              gpsEnabled={sensors.gpsEnabled}
               onToggleSound={() => {
                 const next = !soundEnabled;
                 setSoundEnabled(next);
@@ -867,6 +868,7 @@ export default function App() {
               onIncrementTasbeeh={() => setTasbeehCount((c) => c + 1)}
               onResetTasbeeh={() => setTasbeehCount(0)}
               onShareApp={handleShareApp}
+              onToggleGps={sensors.toggleGps}
             />
 
             {/* Intro Headline & Quick Settings */}
