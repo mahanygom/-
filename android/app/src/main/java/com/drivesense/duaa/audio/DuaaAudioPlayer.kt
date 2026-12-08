@@ -14,6 +14,8 @@ class DuaaAudioPlayer(private val context: Context) {
     private var mediaPlayer: MediaPlayer? = null
     private var focusRequest: AudioFocusRequest? = null
     private var savedPreviousVolume: Int? = null
+    private var playlistRawIds: List<Int> = emptyList()
+    private var playlistIndex: Int = 0
     private val audioManager =
         context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
@@ -24,6 +26,26 @@ class DuaaAudioPlayer(private val context: Context) {
     fun play(
         customAudioUri: String?,
         volumePercent: Int?,
+        onStarted: () -> Unit,
+        onCompleted: () -> Unit,
+        onInterrupted: () -> Unit
+    ) {
+        playSequence(
+            rawResIds = listOf(R.raw.duaa_safar),
+            customAudioUri = customAudioUri,
+            volumePercent = volumePercent,
+            onTrackChanged = {},
+            onStarted = onStarted,
+            onCompleted = onCompleted,
+            onInterrupted = onInterrupted
+        )
+    }
+
+    fun playSequence(
+        rawResIds: List<Int>,
+        customAudioUri: String? = null,
+        volumePercent: Int?,
+        onTrackChanged: (Int) -> Unit = {},
         onStarted: () -> Unit,
         onCompleted: () -> Unit,
         onInterrupted: () -> Unit
@@ -48,7 +70,6 @@ class DuaaAudioPlayer(private val context: Context) {
                         }
                     }
                     AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                        // Google Maps navigation prompt active — duck Duaa volume gently
                         mediaPlayer?.setVolume(0.2f, 0.2f)
                     }
                     AudioManager.AUDIOFOCUS_GAIN -> {
@@ -69,17 +90,61 @@ class DuaaAudioPlayer(private val context: Context) {
             applyTemporaryStreamVolume(volumePercent)
         }
 
-        val player = createPlayer(customAudioUri, attributes)
-        if (player == null) {
-            restoreStreamVolume()
-            abandonFocus()
+        playlistRawIds = if (rawResIds.isEmpty()) listOf(R.raw.duaa_safar) else rawResIds
+        playlistIndex = 0
+        isPlaying = true
+        onStarted()
+
+        startQueueIndex(
+            index = 0,
+            customAudioUri = customAudioUri,
+            attributes = attributes,
+            onTrackChanged = onTrackChanged,
+            onCompleted = onCompleted
+        )
+    }
+
+    private fun startQueueIndex(
+        index: Int,
+        customAudioUri: String?,
+        attributes: AudioAttributes,
+        onTrackChanged: (Int) -> Unit,
+        onCompleted: () -> Unit
+    ) {
+        if (!isPlaying || index >= playlistRawIds.size) {
+            stop()
             onCompleted()
             return
         }
 
+        val currentRawId = playlistRawIds[index]
+        onTrackChanged(currentRawId)
+
+        val player = createPlayer(
+            customUri = if (index == 0) customAudioUri else null,
+            fallbackRawId = currentRawId,
+            attributes = attributes
+        )
+        if (player == null) {
+            if (index + 1 < playlistRawIds.size) {
+                startQueueIndex(index + 1, null, attributes, onTrackChanged, onCompleted)
+            } else {
+                stop()
+                onCompleted()
+            }
+            return
+        }
+
         player.setOnCompletionListener {
-            stop()
-            onCompleted()
+            releaseCurrentPlayerOnly()
+            val nextIdx = index + 1
+            if (isPlaying && nextIdx < playlistRawIds.size) {
+                playlistIndex = nextIdx
+                startQueueIndex(nextIdx, null, attributes, onTrackChanged, onCompleted)
+            } else {
+                stop()
+                onCompleted()
+            }
         }
         player.setOnErrorListener { _, _, _ ->
             stop()
@@ -88,12 +153,14 @@ class DuaaAudioPlayer(private val context: Context) {
         }
 
         mediaPlayer = player
-        isPlaying = true
-        onStarted()
         player.start()
     }
 
-    private fun createPlayer(customUri: String?, attributes: AudioAttributes): MediaPlayer? {
+    private fun createPlayer(
+        customUri: String?,
+        fallbackRawId: Int,
+        attributes: AudioAttributes
+    ): MediaPlayer? {
         if (!customUri.isNullOrBlank()) {
             val customPlayer = runCatching {
                 MediaPlayer().apply {
@@ -107,7 +174,7 @@ class DuaaAudioPlayer(private val context: Context) {
 
         return MediaPlayer.create(
             context,
-            R.raw.duaa_safar,
+            fallbackRawId,
             attributes,
             AudioManager.AUDIO_SESSION_ID_GENERATE
         )
@@ -138,8 +205,7 @@ class DuaaAudioPlayer(private val context: Context) {
         }
     }
 
-    fun stop() {
-        isPlaying = false
+    private fun releaseCurrentPlayerOnly() {
         try {
             mediaPlayer?.let { player ->
                 if (player.isPlaying) {
@@ -148,10 +214,17 @@ class DuaaAudioPlayer(private val context: Context) {
                 player.release()
             }
         } catch (_: IllegalStateException) {
-            // Ignore player state exceptions during cleanup
+            // Ignore
         } finally {
             mediaPlayer = null
         }
+    }
+
+    fun stop() {
+        isPlaying = false
+        playlistRawIds = emptyList()
+        playlistIndex = 0
+        releaseCurrentPlayerOnly()
         restoreStreamVolume()
         abandonFocus()
     }

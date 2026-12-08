@@ -12,6 +12,11 @@ import stringsXml from '../../android/app/src/main/res/values/strings.xml?raw';
 import themesXml from '../../android/app/src/main/res/values/themes.xml?raw';
 import icLauncherBgXml from '../../android/app/src/main/res/drawable/ic_launcher_background.xml?raw';
 import icLauncherFgXml from '../../android/app/src/main/res/drawable/ic_launcher_foreground.xml?raw';
+import widgetBgXml from '../../android/app/src/main/res/drawable/duaa_widget_bg.xml?raw';
+import widgetBtnGoldXml from '../../android/app/src/main/res/drawable/duaa_widget_btn_gold.xml?raw';
+import widgetBtnOutlineXml from '../../android/app/src/main/res/drawable/duaa_widget_btn_outline.xml?raw';
+import widgetLayoutXml from '../../android/app/src/main/res/layout/duaa_widget.xml?raw';
+import widgetInfoXml from '../../android/app/src/main/res/xml/duaa_widget_info.xml?raw';
 import icLauncherXml from '../../android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml?raw';
 import icLauncherRoundXml from '../../android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml?raw';
 import modelsKt from '../../android/app/src/main/java/com/drivesense/duaa/model/DriveContextModels.kt?raw';
@@ -19,10 +24,11 @@ import rulesStoreKt from '../../android/app/src/main/java/com/drivesense/duaa/da
 import evaluatorKt from '../../android/app/src/main/java/com/drivesense/duaa/engine/ContextEvaluator.kt?raw';
 import audioPlayerKt from '../../android/app/src/main/java/com/drivesense/duaa/audio/DuaaAudioPlayer.kt?raw';
 import monitorServiceKt from '../../android/app/src/main/java/com/drivesense/duaa/service/CarMonitorService.kt?raw';
+import quickTileServiceKt from '../../android/app/src/main/java/com/drivesense/duaa/service/DuaaQuickTileService.kt?raw';
+import widgetProviderKt from '../../android/app/src/main/java/com/drivesense/duaa/widget/DuaaWidgetProvider.kt?raw';
 import btReceiverKt from '../../android/app/src/main/java/com/drivesense/duaa/receiver/CarBluetoothReceiver.kt?raw';
 import mainActivityKt from '../../android/app/src/main/java/com/drivesense/duaa/ui/MainActivity.kt?raw';
 import logoHorizonAssetUrl from '../assets/images/logo_sky_horizon_1796665986085.jpg';
-import { DEFAULT_DUAA_MEDIA_URL } from '../utils/audioCue';
 
 export interface AndroidProjectFile {
   path: string;
@@ -40,9 +46,21 @@ export const ANDROID_PROJECT_FILES: AndroidProjectFile[] = [
   },
   {
     path: 'app/src/main/java/com/drivesense/duaa/service/CarMonitorService.kt',
-    label: 'CarMonitorService.kt (الخدمة الخلفية)',
+    label: 'CarMonitorService.kt (الخدمة الخلفية والبلوتوث)',
     category: 'kotlin',
     content: monitorServiceKt,
+  },
+  {
+    path: 'app/src/main/java/com/drivesense/duaa/service/DuaaQuickTileService.kt',
+    label: 'DuaaQuickTileService.kt (أيقونة الإعدادات السريعة)',
+    category: 'kotlin',
+    content: quickTileServiceKt,
+  },
+  {
+    path: 'app/src/main/java/com/drivesense/duaa/widget/DuaaWidgetProvider.kt',
+    label: 'DuaaWidgetProvider.kt (ويدجت الشاشة الرئيسية)',
+    category: 'kotlin',
+    content: widgetProviderKt,
   },
   {
     path: 'app/src/main/java/com/drivesense/duaa/engine/ContextEvaluator.kt',
@@ -52,7 +70,7 @@ export const ANDROID_PROJECT_FILES: AndroidProjectFile[] = [
   },
   {
     path: 'app/src/main/java/com/drivesense/duaa/audio/DuaaAudioPlayer.kt',
-    label: 'DuaaAudioPlayer.kt (مشغل الدعاء وخرائط جوجل)',
+    label: 'DuaaAudioPlayer.kt (مشغل الدعاء والأذكار)',
     category: 'kotlin',
     content: audioPlayerKt,
   },
@@ -64,13 +82,13 @@ export const ANDROID_PROJECT_FILES: AndroidProjectFile[] = [
   },
   {
     path: 'app/src/main/java/com/drivesense/duaa/ui/MainActivity.kt',
-    label: 'MainActivity.kt (واجهة Compose)',
+    label: 'MainActivity.kt (واجهة Compose والأذكار والسبحة)',
     category: 'kotlin',
     content: mainActivityKt,
   },
   {
     path: 'app/src/main/java/com/drivesense/duaa/data/RulesStore.kt',
-    label: 'RulesStore.kt (حفظ الإعدادات والسجل)',
+    label: 'RulesStore.kt (حفظ الإعدادات والعدادات)',
     category: 'kotlin',
     content: rulesStoreKt,
   },
@@ -82,7 +100,7 @@ export const ANDROID_PROJECT_FILES: AndroidProjectFile[] = [
   },
   {
     path: 'app/src/main/AndroidManifest.xml',
-    label: 'AndroidManifest.xml (الأذونات والخدمات)',
+    label: 'AndroidManifest.xml (الأذونات والخدمات والويدجت)',
     category: 'manifest',
     content: androidManifest,
   },
@@ -97,6 +115,36 @@ export const ANDROID_PROJECT_FILES: AndroidProjectFile[] = [
     label: 'themes.xml',
     category: 'manifest',
     content: themesXml,
+  },
+  {
+    path: 'app/src/main/res/layout/duaa_widget.xml',
+    label: 'duaa_widget.xml (تصميم الويدجت)',
+    category: 'manifest',
+    content: widgetLayoutXml,
+  },
+  {
+    path: 'app/src/main/res/xml/duaa_widget_info.xml',
+    label: 'duaa_widget_info.xml',
+    category: 'manifest',
+    content: widgetInfoXml,
+  },
+  {
+    path: 'app/src/main/res/drawable/duaa_widget_bg.xml',
+    label: 'duaa_widget_bg.xml',
+    category: 'manifest',
+    content: widgetBgXml,
+  },
+  {
+    path: 'app/src/main/res/drawable/duaa_widget_btn_gold.xml',
+    label: 'duaa_widget_btn_gold.xml',
+    category: 'manifest',
+    content: widgetBtnGoldXml,
+  },
+  {
+    path: 'app/src/main/res/drawable/duaa_widget_btn_outline.xml',
+    label: 'duaa_widget_btn_outline.xml',
+    category: 'manifest',
+    content: widgetBtnOutlineXml,
   },
   {
     path: 'app/src/main/res/drawable/ic_launcher_foreground.xml',
@@ -160,6 +208,14 @@ export const ANDROID_PROJECT_FILES: AndroidProjectFile[] = [
   },
 ];
 
+const RAW_AUDIO_ASSETS = [
+  'duaa_safar.mp3',
+  'duaa_riding.mp3',
+  'duaa_return.mp3',
+  'adkar_sabah.mp3',
+  'adkar_masaa.mp3',
+];
+
 export async function buildAndDownloadAndroidZip(): Promise<void> {
   const zip = new JSZip();
 
@@ -167,20 +223,23 @@ export async function buildAndDownloadAndroidZip(): Promise<void> {
     zip.file(file.path, file.content);
   }
 
-  const [mediaRes, logoRes] = await Promise.all([
-    fetch(DEFAULT_DUAA_MEDIA_URL),
-    fetch(logoHorizonAssetUrl),
-  ]);
-  if (!mediaRes.ok) {
-    throw new Error('تعذر تضمين ملف صوت الدعاء داخل الحزمة.');
-  }
-  const mediaBuffer = await mediaRes.arrayBuffer();
-  zip.file('app/src/main/res/raw/duaa_safar.mp4', mediaBuffer);
+  const audioFetches = RAW_AUDIO_ASSETS.map(async (name) => {
+    const res = await fetch(`/audio/${name}`);
+    if (!res.ok) {
+      throw new Error(`تعذر تضمين ملف الصوت (${name}) داخل الحزمة.`);
+    }
+    const buf = await res.arrayBuffer();
+    zip.file(`app/src/main/res/raw/${name}`, buf);
+  });
 
-  if (logoRes.ok) {
-    const logoBuffer = await logoRes.arrayBuffer();
-    zip.file('app/src/main/res/drawable/app_logo_horizon.jpg', logoBuffer);
-  }
+  const logoFetch = fetch(logoHorizonAssetUrl).then(async (res) => {
+    if (res.ok) {
+      const logoBuffer = await res.arrayBuffer();
+      zip.file('app/src/main/res/drawable/app_logo_horizon.jpg', logoBuffer);
+    }
+  });
+
+  await Promise.all([...audioFetches, logoFetch]);
 
   const blob = await zip.generateAsync({ type: 'blob' });
   const url = URL.createObjectURL(blob);

@@ -23,9 +23,12 @@ export const DEFAULT_RULES: EngineRules = {
   speedThresholdKmh: 12,
   dwellSeconds: 3,
   postCallGraceSeconds: 4,
-  quickStopGraceMinutes: 15,
+  quickStopGraceMinutes: 5,
   respectMicActivity: true,
   requireKnownCarBluetooth: true,
+  triggerOnBluetoothImmediately: true,
+  shortTripRidingOnly: false,
+  autoPlayMorningEveningAdhkar: false,
   autoDeferOnCall: true,
   playOncePerTrip: true,
   mediaConflictPolicy: 'duck',
@@ -47,7 +50,9 @@ export function evaluateContext(
   const hasKnownCarBt =
     signals.bluetooth === 'my_car' || signals.bluetooth === 'family_car';
   const hasOtherCarBt = signals.bluetooth === 'other_car';
-  const speedConfirmed = signals.speedKmh >= rules.speedThresholdKmh;
+  const immediateBt = rules.triggerOnBluetoothImmediately && hasKnownCarBt;
+  const speedConfirmed =
+    immediateBt || signals.speedKmh >= rules.speedThresholdKmh;
   const inCarContext =
     hasKnownCarBt || (!rules.requireKnownCarBluetooth && speedConfirmed);
 
@@ -79,7 +84,7 @@ export function evaluateContext(
       ? (now - timing.motionSatisfiedSince) / 1000
       : 0;
   const dwellSatisfied =
-    speedConfirmed && motionElapsedSec >= rules.dwellSeconds;
+    immediateBt || (speedConfirmed && motionElapsedSec >= rules.dwellSeconds);
   const dwellRemaining = speedConfirmed
     ? Math.max(0, Math.ceil(rules.dwellSeconds - motionElapsedSec))
     : rules.dwellSeconds;

@@ -10,34 +10,34 @@ interface RulesAndMobileViewProps {
 
 const MOBILE_MAPPING = [
   {
-    signalAr: 'حفظ أكثر من سيارة (MAC)',
-    signalEn: 'Multi-Car Saved Bluetooth (MAC)',
-    android: 'BluetoothDevice.address inside Set<String> in SharedPreferences',
+    signalAr: 'التشغيل الفوري مع بلوتوث السيارة',
+    signalEn: 'Instant Trigger on Saved Car Bluetooth',
+    android: 'ACL_CONNECTED + active A2DP/HFP polling with 2.2s audio routing settle',
     ios: 'Automation Trigger per saved car Bluetooth device',
   },
   {
-    signalAr: 'حالة المكالمة النشطة',
-    signalEn: 'Active Phone Call Status',
-    android: 'AudioManager.getMode() == MODE_IN_CALL / MODE_IN_COMMUNICATION',
-    ios: 'CallKit CXCallObserver (hasConnectedCalls)',
+    signalAr: 'عزل بلوتوث السيارة عن الساعة والسماعة',
+    signalEn: 'Isolate Car MAC from Watch / Earbuds',
+    android: 'connectedSavedCarMacs Set<String> filters non-car BT disconnects',
+    ios: 'Device-specific CarPlay / BT trigger matching',
   },
   {
-    signalAr: 'تأكيد القيادة والحركة',
-    signalEn: 'Driving & Motion Confirmation',
-    android: 'FusedLocationProviderClient.getSpeed() + dwell duration',
-    ios: 'CMMotionActivityManager (automotive) + CLLocation.speed',
+    signalAr: 'أذكار الصباح والمساء والركوب (مشاري العفاسي)',
+    signalEn: 'Offline Morning/Evening Adhkar & Riding Duaa',
+    android: 'DuaaAudioPlayer.playSequence(duaa_safar, duaa_return, adkar_sabah/masaa)',
+    ios: 'AVQueuePlayer with background audio session',
   },
   {
-    signalAr: 'التوافق مع خرائط جوجل والميديا',
-    signalEn: 'Google Maps & Media Compatibility',
-    android: 'AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK + AudioManager.isMusicActive',
-    ios: 'AVAudioSession.CategoryOptions.duckOthers',
+    signalAr: 'ويدجت الشاشة الرئيسية وزر الإعدادات السريعة',
+    signalEn: 'Home Widget & Quick Settings Tile',
+    android: 'DuaaWidgetProvider + TileService (DuaaQuickTileService)',
+    ios: 'WidgetKit + Control Center Widget',
   },
   {
-    signalAr: 'أزرار الإشعار ومستوى الصوت',
-    signalEn: 'Notification Actions & Volume',
-    android: 'NotificationCompat.Action + AudioManager.setStreamVolume()',
-    ios: 'UNNotificationAction + MPVolumeView',
+    signalAr: 'حالة المكالمة النشطة واستثناء بطارية سامسونج',
+    signalEn: 'Call Respect & Samsung Battery Exemption',
+    android: 'AudioManager.getMode() + ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
+    ios: 'CallKit CXCallObserver + Low Power resilience',
   },
 ];
 
@@ -253,6 +253,79 @@ export function RulesAndMobileView({
           {/* Toggles */}
           <div className="divide-y divide-slate-800/80">
             <label className="py-3.5 first:pt-0 flex items-start justify-between gap-4 cursor-pointer">
+              <div className="space-y-0.5">
+                <span className="block text-sm font-medium text-slate-200">
+                  {isEn
+                    ? 'Instant trigger on saved car Bluetooth'
+                    : 'التشغيل الفوري فور اتصال بلوتوث السيارة'}
+                </span>
+                <span className="block text-xs text-slate-400">
+                  {isEn
+                    ? 'Plays Duaa immediately upon car Bluetooth connect without waiting for GPS speed.'
+                    : 'يشغل الدعاء بمجرد اقتران بلوتوث سيارتك دون انتظار رصد سرعة GPS في الجيب أو الجراج.'}
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                checked={rules.triggerOnBluetoothImmediately}
+                onChange={(e) =>
+                  onUpdateRules({
+                    triggerOnBluetoothImmediately: e.target.checked,
+                  })
+                }
+                className="mt-1 h-4 w-4 accent-sky-500 cursor-pointer"
+              />
+            </label>
+
+            <label className="py-3.5 flex items-start justify-between gap-4 cursor-pointer">
+              <div className="space-y-0.5">
+                <span className="block text-sm font-medium text-slate-200">
+                  {isEn
+                    ? 'Short riding Duaa for quick trips'
+                    : 'دعاء الركوب المختصر للمشاوير السريعة'}
+                </span>
+                <span className="block text-xs text-slate-400">
+                  {isEn
+                    ? 'Plays the 37s riding Duaa instead of the full Travel Duaa.'
+                    : 'تشغيل دعاء الركوب المختصر (37 ثانية) بدلاً من دعاء السفر الكامل.'}
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                checked={rules.shortTripRidingOnly}
+                onChange={(e) =>
+                  onUpdateRules({ shortTripRidingOnly: e.target.checked })
+                }
+                className="mt-1 h-4 w-4 accent-sky-500 cursor-pointer"
+              />
+            </label>
+
+            <label className="py-3.5 flex items-start justify-between gap-4 cursor-pointer">
+              <div className="space-y-0.5">
+                <span className="block text-sm font-medium text-slate-200">
+                  {isEn
+                    ? 'Auto-continue with Morning / Evening Adhkar'
+                    : 'تكميل التشغيل تلقائياً بأذكار الصباح والمساء'}
+                </span>
+                <span className="block text-xs text-slate-400">
+                  {isEn
+                    ? 'Automatically plays Morning (4–11 AM) or Evening (3–10 PM) Adhkar right after Travel Duaa.'
+                    : 'يشغل أذكار الصباح (4–11 ص) أو المساء (3–10 م) بصوت الشيخ مشاري العفاسي فور انتهاء الدعاء.'}
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                checked={rules.autoPlayMorningEveningAdhkar}
+                onChange={(e) =>
+                  onUpdateRules({
+                    autoPlayMorningEveningAdhkar: e.target.checked,
+                  })
+                }
+                className="mt-1 h-4 w-4 accent-sky-500 cursor-pointer"
+              />
+            </label>
+
+            <label className="py-3.5 flex items-start justify-between gap-4 cursor-pointer">
               <div className="space-y-0.5">
                 <span className="block text-sm font-medium text-slate-200">
                   {isEn

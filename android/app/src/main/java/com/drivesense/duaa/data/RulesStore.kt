@@ -20,9 +20,13 @@ object RulesStore {
     private const val KEY_SPEED_THRESHOLD = "speed_threshold"
     private const val KEY_DWELL_SEC = "dwell_seconds"
     private const val KEY_GRACE_SEC = "grace_seconds"
-    private const val KEY_QUICK_STOP_MIN = "quick_stop_minutes"
+    private const val KEY_QUICK_STOP_MIN = "quick_stop_minutes_v2"
     private const val KEY_DEFER_CALL = "defer_call"
     private const val KEY_REQUIRE_CAR_BT = "require_car_bt"
+    private const val KEY_TRIGGER_BT_IMMEDIATELY = "trigger_bt_immediately_v2"
+    private const val KEY_SHORT_RIDING_ONLY = "short_riding_only"
+    private const val KEY_AUTO_ADHKAR = "auto_morning_evening_adhkar"
+    private const val KEY_RETURN_HOURS = "auto_return_hours"
     private const val KEY_ONCE_PER_TRIP = "once_per_trip"
     private const val KEY_MEDIA_POLICY = "media_policy"
     private const val KEY_ENSURE_VOL = "ensure_audible_vol"
@@ -34,6 +38,8 @@ object RulesStore {
     private const val KEY_CUSTOM_AUDIO_LABEL = "custom_audio_label"
     private const val KEY_MONITOR_ENABLED = "monitor_enabled"
     private const val KEY_LAST_DUAA_AT = "last_duaa_played_at"
+    private const val KEY_TOTAL_DUAA_PLAYS = "total_duaa_plays"
+    private const val KEY_TASBEEH_COUNT = "tasbeeh_count"
     private const val KEY_EVENT_LOG_JSON = "event_log_json"
 
     private val _rules = MutableStateFlow(EngineRules())
@@ -71,9 +77,13 @@ object RulesStore {
             speedThresholdKmh = prefs.getInt(KEY_SPEED_THRESHOLD, 12),
             dwellSeconds = prefs.getInt(KEY_DWELL_SEC, 3),
             postCallGraceSeconds = prefs.getInt(KEY_GRACE_SEC, 4),
-            quickStopGraceMinutes = prefs.getInt(KEY_QUICK_STOP_MIN, 15),
+            quickStopGraceMinutes = prefs.getInt(KEY_QUICK_STOP_MIN, 5),
             autoDeferOnCall = prefs.getBoolean(KEY_DEFER_CALL, true),
             requireKnownCarBluetooth = prefs.getBoolean(KEY_REQUIRE_CAR_BT, true),
+            triggerOnBluetoothImmediately = prefs.getBoolean(KEY_TRIGGER_BT_IMMEDIATELY, true),
+            shortTripRidingOnly = prefs.getBoolean(KEY_SHORT_RIDING_ONLY, false),
+            autoPlayMorningEveningAdhkar = prefs.getBoolean(KEY_AUTO_ADHKAR, false),
+            autoReturnPhraseAfterHours = prefs.getInt(KEY_RETURN_HOURS, 2),
             playOncePerTrip = prefs.getBoolean(KEY_ONCE_PER_TRIP, true),
             mediaConflictPolicy = policy,
             ensureAudibleVolume = prefs.getBoolean(KEY_ENSURE_VOL, true),
@@ -87,8 +97,14 @@ object RulesStore {
         )
 
         lastDuaaPlayedAtMs = prefs.getLong(KEY_LAST_DUAA_AT, 0L)
+        val totalPlays = prefs.getInt(KEY_TOTAL_DUAA_PLAYS, 0)
+        val tasbeeh = prefs.getInt(KEY_TASBEEH_COUNT, 0)
         val storedLogs = decodeList(prefs.getString(KEY_EVENT_LOG_JSON, "[]"))
-        _snapshot.value = _snapshot.value.copy(lastEventLog = storedLogs)
+        _snapshot.value = _snapshot.value.copy(
+            totalDuaaPlaysCount = totalPlays,
+            tasbeehCount = tasbeeh,
+            lastEventLog = storedLogs
+        )
         initialized = true
     }
 
@@ -106,6 +122,10 @@ object RulesStore {
             .putInt(KEY_QUICK_STOP_MIN, updated.quickStopGraceMinutes)
             .putBoolean(KEY_DEFER_CALL, updated.autoDeferOnCall)
             .putBoolean(KEY_REQUIRE_CAR_BT, updated.requireKnownCarBluetooth)
+            .putBoolean(KEY_TRIGGER_BT_IMMEDIATELY, updated.triggerOnBluetoothImmediately)
+            .putBoolean(KEY_SHORT_RIDING_ONLY, updated.shortTripRidingOnly)
+            .putBoolean(KEY_AUTO_ADHKAR, updated.autoPlayMorningEveningAdhkar)
+            .putInt(KEY_RETURN_HOURS, updated.autoReturnPhraseAfterHours)
             .putBoolean(KEY_ONCE_PER_TRIP, updated.playOncePerTrip)
             .putString(KEY_MEDIA_POLICY, updated.mediaConflictPolicy.name)
             .putBoolean(KEY_ENSURE_VOL, updated.ensureAudibleVolume)
@@ -120,8 +140,27 @@ object RulesStore {
     }
 
     fun recordDuaaPlayed(context: Context, timestampMs: Long) {
+        init(context)
         lastDuaaPlayedAtMs = timestampMs
-        prefs(context).edit().putLong(KEY_LAST_DUAA_AT, timestampMs).apply()
+        val nextCount = _snapshot.value.totalDuaaPlaysCount + 1
+        _snapshot.value = _snapshot.value.copy(totalDuaaPlaysCount = nextCount)
+        prefs(context).edit()
+            .putLong(KEY_LAST_DUAA_AT, timestampMs)
+            .putInt(KEY_TOTAL_DUAA_PLAYS, nextCount)
+            .apply()
+    }
+
+    fun incrementTasbeeh(context: Context) {
+        init(context)
+        val next = _snapshot.value.tasbeehCount + 1
+        _snapshot.value = _snapshot.value.copy(tasbeehCount = next)
+        prefs(context).edit().putInt(KEY_TASBEEH_COUNT, next).apply()
+    }
+
+    fun resetTasbeeh(context: Context) {
+        init(context)
+        _snapshot.value = _snapshot.value.copy(tasbeehCount = 0)
+        prefs(context).edit().putInt(KEY_TASBEEH_COUNT, 0).apply()
     }
 
     fun updateSnapshot(transform: (DriveSnapshot) -> DriveSnapshot) {

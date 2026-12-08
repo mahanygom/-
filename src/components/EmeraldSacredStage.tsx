@@ -7,10 +7,15 @@ import {
   Heart,
   PhoneOff,
   Repeat,
+  RotateCcw,
+  Share2,
   ShieldCheck,
   Shuffle,
   SkipBack,
   SkipForward,
+  Sparkles,
+  Sun,
+  Moon,
   Upload,
   UserCheck,
   Volume2,
@@ -18,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ActiveAudioTrack,
   AppLanguage,
   DuaaStatus,
   EngineEvaluation,
@@ -36,15 +42,23 @@ interface EmeraldSacredStageProps {
   rules: EngineRules;
   evaluation: EngineEvaluation;
   duaaStatus: DuaaStatus;
+  activeAudioTrack: ActiveAudioTrack;
   duaaProgress: { current: number; duration: number };
   soundEnabled: boolean;
   customAudioName: string | null;
+  totalDuaaPlaysCount: number;
+  tasbeehCount: number;
+  shareNotice: string | null;
   onToggleSound: () => void;
   onPlayDuaa: () => void;
+  onPlayTrack: (track: Exclude<ActiveAudioTrack, 'custom'>) => void;
   onStopDuaa: () => void;
   onPickAudio: () => void;
   onClearCustomAudio: () => void;
   onUpdateSignals: (patch: Partial<Signals>) => void;
+  onIncrementTasbeeh: () => void;
+  onResetTasbeeh: () => void;
+  onShareApp: () => void;
 }
 
 function formatClock(sec: number): string {
@@ -61,15 +75,23 @@ export function EmeraldSacredStage({
   rules,
   evaluation,
   duaaStatus,
+  activeAudioTrack,
   duaaProgress,
   soundEnabled,
   customAudioName,
+  totalDuaaPlaysCount,
+  tasbeehCount,
+  shareNotice,
   onToggleSound,
   onPlayDuaa,
+  onPlayTrack,
   onStopDuaa,
   onPickAudio,
   onClearCustomAudio,
   onUpdateSignals,
+  onIncrementTasbeeh,
+  onResetTasbeeh,
+  onShareApp,
 }: EmeraldSacredStageProps) {
   const isEn = lang === 'en';
   const [showFullDuaa, setShowFullDuaa] = useState(false);
@@ -79,7 +101,7 @@ export function EmeraldSacredStage({
     signals.bluetooth === 'my_car' || signals.bluetooth === 'family_car';
   const isPassenger = signals.userOverride === 'passenger';
 
-  const durationSec = duaaProgress.duration > 0 ? duaaProgress.duration : 51;
+  const durationSec = duaaProgress.duration > 0 ? duaaProgress.duration : 93;
   const currentSec = isPlaying
     ? Math.min(durationSec, Math.max(0, duaaProgress.current))
     : 0;
@@ -87,6 +109,27 @@ export function EmeraldSacredStage({
     isPlaying && durationSec > 0
       ? Math.min(1, Math.max(0.03, currentSec / durationSec))
       : 0.35;
+
+  const trackHeadline =
+    activeAudioTrack === 'adkar_sabah'
+      ? isEn
+        ? 'Morning Adhkar (Mishary Alafasy)'
+        : 'أَذْكَارُ الصَّبَاحِ المُبَارَكَةِ'
+      : activeAudioTrack === 'adkar_masaa'
+        ? isEn
+          ? 'Evening Adhkar (Mishary Alafasy)'
+          : 'أَذْكَارُ المَسَاءِ المُبَارَكَةِ'
+        : activeAudioTrack === 'duaa_riding'
+          ? isEn
+            ? 'Short Riding Duaa'
+            : 'دُعَاءُ الرُّكُوبِ المُخْتَصَرُ'
+          : activeAudioTrack === 'duaa_return'
+            ? isEn
+              ? 'Return-from-Travel Dhikr'
+              : 'ذِكْرُ الرُّجُوعِ مِنَ السَّفَرِ'
+            : isEn
+              ? 'Travel Duaa in Car'
+              : 'دُعَاءُ السَّفَرِ فِي السَّيَّارَةِ';
 
   // 54 fine SVG waveform bars modeled after the Emerald & Gold design
   const bars = Array.from({ length: 54 }, (_, idx) => {
@@ -198,17 +241,19 @@ export function EmeraldSacredStage({
             {/* Titles */}
             <div className="text-center space-y-1">
               <div className="text-[11px] font-semibold tracking-[0.18em] uppercase text-[#E6CA82]">
-                {isEn ? 'TRAVEL DUAA IN CAR' : 'الحِصْنُ وَالأَمَانُ فِي السَّفَر'}
+                {isEn ? 'TRAVEL DUAA & ADHKAR' : 'الحِصْنُ وَالأَمَانُ فِي السَّفَر'}
               </div>
               <h2
                 dir="rtl"
                 className="text-2xl sm:text-[26px] font-bold text-[#FCE9A6] leading-snug"
               >
-                دُعَاءُ السَّفَرِ فِي السَّيَّارَةِ
+                {trackHeadline}
               </h2>
               <p className="text-xs font-medium text-[#BFE3D5]">
                 {customAudioName ||
-                  (isEn ? 'Sheikh Yasser Al-Dosari' : DEFAULT_DUAA_RECITER)}
+                  (isEn
+                    ? 'Sheikh Mishary Rashid Alafasy'
+                    : DEFAULT_DUAA_RECITER)}
               </p>
             </div>
 
@@ -556,24 +601,132 @@ export function EmeraldSacredStage({
           </button>
         </div>
 
-        {/* Sadaqah Jariyah Banner */}
+        {/* Quick Audio Strip: Sabah / Masaa / Short Riding Duaa */}
+        <div className="w-full grid grid-cols-3 gap-2">
+          {(
+            [
+              {
+                track: 'adkar_sabah',
+                labelAr: 'أذكار الصباح',
+                labelEn: 'Morning',
+                icon: <Sun className="w-3.5 h-3.5 shrink-0" />,
+              },
+              {
+                track: 'adkar_masaa',
+                labelAr: 'أذكار المساء',
+                labelEn: 'Evening',
+                icon: <Moon className="w-3.5 h-3.5 shrink-0" />,
+              },
+              {
+                track: 'duaa_riding',
+                labelAr: 'دعاء الركوب',
+                labelEn: 'Riding Duaa',
+                icon: <Car className="w-3.5 h-3.5 shrink-0" />,
+              },
+            ] as const
+          ).map((item) => {
+            const active = isPlaying && activeAudioTrack === item.track;
+            return (
+              <button
+                key={item.track}
+                type="button"
+                onClick={() => (active ? onStopDuaa() : onPlayTrack(item.track))}
+                className={`rounded-xl border px-2.5 py-2.5 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#DFBE6F] border-[#FCE9A6] text-[#071D17]'
+                    : 'bg-[#09241D] border-[#C9A961]/40 text-[#FCE9A6] hover:border-[#FCE9A6]'
+                }`}
+              >
+                {item.icon}
+                <span className="truncate">
+                  {isEn ? item.labelEn : item.labelAr}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Compact Electronic Tasbeeh Card */}
         <div className="w-full rounded-xl border border-[#C9A961]/45 bg-[#09241D] px-4 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-8 h-8 rounded-full bg-[#C9A961]/20 border border-[#C9A961]/50 flex items-center justify-center shrink-0">
-              <Heart className="w-4 h-4 text-[#FCE9A6]" />
+          <button
+            type="button"
+            onClick={onIncrementTasbeeh}
+            className="flex items-center gap-3 flex-1 min-w-0 text-start cursor-pointer group"
+          >
+            <div className="w-10 h-10 rounded-full bg-[#DFBE6F] text-[#071D17] flex items-center justify-center font-mono-tabular text-sm font-extrabold shrink-0 group-active:scale-95 transition-transform">
+              {tasbeehCount}
             </div>
             <div className="min-w-0 space-y-0.5">
-              <div className="text-xs font-semibold text-[#FCE9A6] truncate">
-                {isEn
-                  ? 'Sadaqah Jariyah — Gaber Mohamed Mehany'
-                  : 'صدقة جارية على روح والدي: جابر محمد مهني'}
+              <div className="text-xs font-semibold text-[#FCE9A6] flex items-center gap-1.5 truncate">
+                <Sparkles className="w-3.5 h-3.5 text-[#E6CA82] shrink-0" />
+                <span>
+                  {isEn
+                    ? 'Electronic Tasbeeh (Tap)'
+                    : 'السبحة الإلكترونية (اضغط للتسبيح)'}
+                </span>
               </div>
               <div className="text-[11px] text-[#BFE3D5] truncate">
                 {isEn
-                  ? 'Please kindly pray for his mercy and forgiveness'
-                  : 'فضلاً وليس أمراً الدعاء له بالرحمة والمغفرة'}
+                  ? 'SubhanAllah · Alhamdulillah · Allahu Akbar'
+                  : 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ · سُبْحَانَ اللَّهِ الْعَظِيمِ'}
               </div>
             </div>
+          </button>
+          <button
+            type="button"
+            onClick={onResetTasbeeh}
+            title={isEn ? 'Reset Tasbeeh' : 'تصفير العداد'}
+            className="p-2 rounded-lg text-[#BFE3D5] hover:text-[#FCE9A6] hover:bg-[#0F352B] transition-colors cursor-pointer shrink-0"
+          >
+            <RotateCcw className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Sadaqah Jariyah Banner + Dhikr Trip Counter + Share Action */}
+        <div className="w-full rounded-xl border border-[#C9A961]/45 bg-[#09241D] px-4 py-3 space-y-2.5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-8 h-8 rounded-full bg-[#C9A961]/20 border border-[#C9A961]/50 flex items-center justify-center shrink-0">
+                <Heart className="w-4 h-4 text-[#FCE9A6]" />
+              </div>
+              <div className="min-w-0 space-y-0.5">
+                <div className="text-xs font-semibold text-[#FCE9A6] truncate">
+                  {isEn
+                    ? 'Sadaqah Jariyah — Gaber Mohamed Mehany'
+                    : 'صدقة جارية على روح والدي: جابر محمد مهني'}
+                </div>
+                <div className="text-[11px] text-[#BFE3D5] truncate">
+                  {isEn
+                    ? 'Please kindly pray for his mercy and forgiveness'
+                    : 'فضلاً وليس أمراً الدعاء له بالرحمة والمغفرة'}
+                </div>
+              </div>
+            </div>
+            <div className="shrink-0 text-center px-2.5 py-1 rounded-lg bg-[#061A14] border border-[#C9A961]/40">
+              <div className="text-xs font-mono-tabular font-bold text-[#FCE9A6]">
+                {totalDuaaPlaysCount}
+              </div>
+              <div className="text-[9px] text-[#BFE3D5]">
+                {isEn ? 'Trips' : 'رحلة'}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#C9A961]/20">
+            <span className="text-[11px] text-[#BFE3D5] truncate">
+              {shareNotice ||
+                (isEn
+                  ? 'Share app so the ongoing reward multiplies'
+                  : 'انشر التطبيق ليصل الدعاء وتدوم الصدقة الجارية')}
+            </span>
+            <button
+              type="button"
+              onClick={onShareApp}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#DFBE6F] hover:bg-[#FCE9A6] text-[#071D17] text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+            >
+              <Share2 className="w-3 h-3" />
+              <span>{isEn ? 'Share Sadaqah' : 'مشاركة التطبيق'}</span>
+            </button>
           </div>
         </div>
       </div>

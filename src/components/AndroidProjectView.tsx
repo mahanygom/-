@@ -109,8 +109,8 @@ export function AndroidProjectView({ lang }: AndroidProjectViewProps) {
           </h2>
           <p className="text-sm text-slate-400 leading-relaxed">
             {isEn
-              ? 'Includes background service, multi-car Bluetooth MAC list, quick-stop grace, night quiet volume, notification quick actions, Google Maps compatibility, bilingual UI (AR/EN), Sheikh Yasser Al-Dosari recitation, and GitHub Actions workflow.'
-              : 'يشمل المشروع الخدمة الخلفية، دعم حفظ أكثر من سيارة، مهلة التوقف السريع، صوت الليل الهادئ، أزرار الإشعار، التوافق مع خرائط جوجل، واجهة عربي/إنجليزي، ملف تلاوة الشيخ ياسر الدوسري، وملف البناء التلقائي على GitHub Actions.'}
+              ? 'Includes background service with instant car Bluetooth trigger & watch/earbuds isolation, unified offline audio by Sheikh Mishary Rashid Alafasy (Travel Duaa, Short Riding Duaa, Return phrase, Morning & Evening Adhkar), Electronic Tasbeeh, Dhikr counter, Home Screen Widget, Quick Settings Tile, Samsung battery exemption helper, bilingual UI (AR/EN), and GitHub Actions workflow.'
+              : 'يشمل المشروع الخدمة الخلفية بالتشغيل الفوري فور اتصال بلوتوث السيارة وعزل الساعة/السماعة، صوتيات أوفلاين موحدة للشيخ مشاري راشد العفاسي (دعاء السفر، دعاء الركوب، ذكر العودة، وأذكار الصباح والمساء)، السبحة الإلكترونية، عداد الرحلات، ويدجت الشاشة الرئيسية، زر الإعدادات السريعة، استثناء بطارية سامسونج، واجهة عربي/إنجليزي، وملف البناء التلقائي على GitHub Actions.'}
           </p>
         </div>
 
@@ -132,8 +132,8 @@ export function AndroidProjectView({ lang }: AndroidProjectViewProps) {
           </button>
           <span className="text-xs text-slate-400">
             {isEn
-              ? 'Includes GitHub Actions workflow + duaa_safar.mp4 + Logo'
-              : 'يشمل ملف بناء GitHub Actions + ملف الصوت + الشعار'}
+              ? 'Includes GitHub Actions + 5 Mishary Alafasy MP3s + Widget + Logo'
+              : 'يشمل GitHub Actions + 5 ملفات صوتية لمشاري العفاسي + الويدجت + الشعار'}
           </span>
         </div>
       </div>

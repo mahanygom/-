@@ -36,6 +36,9 @@ export interface EngineRules {
   quickStopGraceMinutes: number;
   respectMicActivity: boolean;
   requireKnownCarBluetooth: boolean;
+  triggerOnBluetoothImmediately: boolean;
+  shortTripRidingOnly: boolean;
+  autoPlayMorningEveningAdhkar: boolean;
   autoDeferOnCall: boolean;
   playOncePerTrip: boolean;
   mediaConflictPolicy: MediaConflictPolicy;
@@ -45,6 +48,14 @@ export interface EngineRules {
   nightVolumePercent: number;
   enableReturnDuaa: boolean;
 }
+
+export type ActiveAudioTrack =
+  | 'duaa_safar'
+  | 'duaa_riding'
+  | 'duaa_return'
+  | 'adkar_sabah'
+  | 'adkar_masaa'
+  | 'custom';
 
 export type DuaaStatus =
   | 'idle'

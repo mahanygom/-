@@ -8,7 +8,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.OpenableColumns
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -61,8 +63,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -92,6 +96,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.drivesense.duaa.R
 import com.drivesense.duaa.data.RulesStore
+import com.drivesense.duaa.model.ActiveAudioTrack
 import com.drivesense.duaa.model.AppLanguage
 import com.drivesense.duaa.model.DriveSnapshot
 import com.drivesense.duaa.model.DuaaPlaybackState
@@ -125,10 +130,13 @@ private val MintMuted = Color(0xFF6B9382)
 private enum class SacredTab {
     HOME,
     CARS_AND_RULES,
+    ADHKAR,
     DEDICATION
 }
 
 class MainActivity : ComponentActivity() {
+    private var resumeTick by mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -152,15 +160,20 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(
                     LocalLayoutDirection provides if (isEn) LayoutDirection.Ltr else LayoutDirection.Rtl
                 ) {
-                    EmeraldSacredApp()
+                    EmeraldSacredApp(resumeTick = resumeTick)
                 }
             }
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        resumeTick += 1
+    }
 }
 
 @Composable
-private fun EmeraldSacredApp() {
+private fun EmeraldSacredApp(resumeTick: Int) {
     val context = LocalContext.current
     val rules by RulesStore.rules.collectAsState()
     val snapshot by RulesStore.snapshot.collectAsState()
@@ -169,6 +182,11 @@ private fun EmeraldSacredApp() {
     var currentTab by remember { mutableStateOf(SacredTab.HOME) }
     var pairedDevices by remember { mutableStateOf(loadPairedDevices(context)) }
     var missingPermissions by remember { mutableStateOf(checkMissingPermissions(context)) }
+
+    LaunchedEffect(resumeTick) {
+        missingPermissions = checkMissingPermissions(context)
+        pairedDevices = loadPairedDevices(context)
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -300,12 +318,30 @@ private fun EmeraldSacredApp() {
                     onClearLogs = { RulesStore.clearLogs(context) }
                 )
 
+                SacredTab.ADHKAR -> AdhkarAndTasbeehScreen(
+                    isEn = isEn,
+                    snapshot = snapshot,
+                    onPlaySabah = { sendServiceAction(context, CarMonitorService.ACTION_PLAY_SABAH) },
+                    onPlayMasaa = { sendServiceAction(context, CarMonitorService.ACTION_PLAY_MASAA) },
+                    onPlayRiding = { sendServiceAction(context, CarMonitorService.ACTION_PLAY_RIDING) },
+                    onStopAudio = { sendServiceAction(context, CarMonitorService.ACTION_STOP_DUAA) },
+                    onIncrementTasbeeh = { RulesStore.incrementTasbeeh(context) },
+                    onResetTasbeeh = { RulesStore.resetTasbeeh(context) }
+                )
+
                 SacredTab.DEDICATION -> DedicationScreen(
                     isEn = isEn,
                     snapshot = snapshot,
                     missingPermissions = missingPermissions,
+                    isBatteryExempt = isIgnoringBatteryOptimizations(context),
                     onRequestPermissions = {
                         permissionLauncher.launch(missingPermissions.toTypedArray())
+                    },
+                    onRequestBatteryExemption = {
+                        requestIgnoreBatteryOptimization(context)
+                    },
+                    onShareApp = {
+                        shareSadaqahApp(context, isEn)
                     },
                     onDialDeveloper = {
                         val dialIntent = Intent(Intent.ACTION_DIAL).apply {
@@ -366,7 +402,7 @@ private fun EmeraldTopBar(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = if (isEn) "Duaa AlSafar Smart" else "بصوت الشيخ ياسر الدوسري",
+                    text = if (isEn) "Sheikh Mishary Rashid Alafasy" else "بصوت الشيخ مشاري راشد العفاسي",
                     fontSize = 10.sp,
                     color = MintSecondary,
                     maxLines = 1,
@@ -459,7 +495,7 @@ private fun EmeraldBottomNav(
                 }
 
                 SacredNavItem(
-                    label = if (isEn) "Cars & Rules" else "السيارات والقواعد",
+                    label = if (isEn) "Cars" else "السيارات",
                     subLabel = null,
                     selected = currentTab == SacredTab.CARS_AND_RULES,
                     onClick = { onSelectTab(SacredTab.CARS_AND_RULES) },
@@ -469,7 +505,17 @@ private fun EmeraldBottomNav(
                 }
 
                 SacredNavItem(
-                    label = if (isEn) "Sadaqah" else "الصدقة الجارية",
+                    label = if (isEn) "Adhkar" else "الأذكار",
+                    subLabel = null,
+                    selected = currentTab == SacredTab.ADHKAR,
+                    onClick = { onSelectTab(SacredTab.ADHKAR) },
+                    modifier = Modifier.weight(1f)
+                ) { color ->
+                    NavTasbeehIcon(color = color)
+                }
+
+                SacredNavItem(
+                    label = if (isEn) "Sadaqah" else "الصدقة",
                     subLabel = null,
                     selected = currentTab == SacredTab.DEDICATION,
                     onClick = { onSelectTab(SacredTab.DEDICATION) },
@@ -706,12 +752,19 @@ private fun EmeraldHomeScreen(
                     )
                 }
                 Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = if (isEn) "About" else "الإهداء",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = SacredGoldMid
-                )
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = if (isEn) "Trips: ${snapshot.totalDuaaPlaysCount}" else "رحلات الذكر: ${snapshot.totalDuaaPlaysCount}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SacredGoldLight
+                    )
+                    Text(
+                        text = if (isEn) "Share & Info" else "مشاركة / إهداء",
+                        fontSize = 10.sp,
+                        color = SacredGoldMid
+                    )
+                }
             }
         }
     }
@@ -729,12 +782,12 @@ private fun SacredDuaaFrameCard(
     var showFullDuaa by remember { mutableStateOf(false) }
     val isPlaying = snapshot.duaaState == DuaaPlaybackState.PLAYING
     val reciterLabel = rules.customAudioLabel ?: if (isEn) {
-        "Sheikh Yasser Al-Dosari"
+        "Sheikh Mishary Rashid Alafasy"
     } else {
-        "الشيخ ياسر الدوسري"
+        "الشيخ مشاري راشد العفاسي"
     }
 
-    val durationMs = if (snapshot.duaaDurationMs > 0L) snapshot.duaaDurationMs else 51_000L
+    val durationMs = if (snapshot.duaaDurationMs > 0L) snapshot.duaaDurationMs else 93_000L
     val positionMs = snapshot.duaaPositionMs.coerceIn(0L, durationMs)
     val progress = if (isPlaying && durationMs > 0L) {
         (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0.04f, 1f)
@@ -854,7 +907,13 @@ private fun SacredDuaaFrameCard(
 
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Text(
-                        text = "دُعَاءُ السَّفَرِ فِي السَّيَّارَةِ",
+                        text = if (isPlaying) {
+                            snapshot.activeAudioTrack.label(isEn)
+                        } else if (rules.shortTripRidingOnly) {
+                            if (isEn) "Riding Duaa in Car" else "دُعَاءُ الرُّكُوبِ فِي السَّيَّارَةِ"
+                        } else {
+                            "دُعَاءُ السَّفَرِ فِي السَّيَّارَةِ"
+                        },
                         fontSize = 21.sp,
                         fontWeight = FontWeight.Bold,
                         color = SacredGoldLight,
@@ -973,7 +1032,7 @@ private fun SacredDuaaFrameCard(
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = if (isEn) "Use Al-Dosari" else "صوت الدوسري",
+                                text = if (isEn) "Use Alafasy" else "صوت العفاسي",
                                 fontSize = 11.sp,
                                 color = SacredGoldLight
                             )
@@ -1340,6 +1399,50 @@ private fun CarsAndRulesScreen(
                 HorizontalDivider(color = EmeraldBorder)
 
                 SacredSwitchRow(
+                    label = if (isEn) {
+                        "Play immediately when car Bluetooth connects (no GPS wait)"
+                    } else {
+                        "التشغيل فور اتصال بلوتوث السيارة (بدون انتظار سرعة)"
+                    },
+                    checked = rules.triggerOnBluetoothImmediately
+                ) { checked ->
+                    onUpdateRules { it.copy(triggerOnBluetoothImmediately = checked) }
+                }
+
+                SacredSwitchRow(
+                    label = if (isEn) {
+                        "Short Riding Duaa mode (for quick city trips)"
+                    } else {
+                        "دعاء الركوب المختصر للمشاوير السريعة"
+                    },
+                    checked = rules.shortTripRidingOnly
+                ) { checked ->
+                    onUpdateRules { it.copy(shortTripRidingOnly = checked) }
+                }
+
+                SacredSwitchRow(
+                    label = if (isEn) {
+                        "Auto-continue with Morning / Evening Adhkar"
+                    } else {
+                        "إكمال تلقائي بأذكار الصباح أو المساء بعد الدعاء"
+                    },
+                    checked = rules.autoPlayMorningEveningAdhkar
+                ) { checked ->
+                    onUpdateRules { it.copy(autoPlayMorningEveningAdhkar = checked) }
+                }
+
+                SacredSwitchRow(
+                    label = if (isEn) {
+                        "Auto-add Return phrase after 2+ hours"
+                    } else {
+                        "إضافة صيغة الرجوع تلقائياً عند العودة (بعد ساعتين)"
+                    },
+                    checked = rules.enableReturnDuaa
+                ) { checked ->
+                    onUpdateRules { it.copy(enableReturnDuaa = checked) }
+                }
+
+                SacredSwitchRow(
                     label = if (isEn) "Play once per trip" else "تشغيل مرة واحدة لكل رحلة",
                     checked = rules.playOncePerTrip
                 ) { checked ->
@@ -1446,11 +1549,261 @@ private fun CarsAndRulesScreen(
 }
 
 @Composable
+private fun AdhkarAndTasbeehScreen(
+    isEn: Boolean,
+    snapshot: DriveSnapshot,
+    onPlaySabah: () -> Unit,
+    onPlayMasaa: () -> Unit,
+    onPlayRiding: () -> Unit,
+    onStopAudio: () -> Unit,
+    onIncrementTasbeeh: () -> Unit,
+    onResetTasbeeh: () -> Unit
+) {
+    val phrases = listOf(
+        "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ",
+        "الْحَمْدُ لِلَّهِ",
+        "اللَّهُ أَكْبَرُ",
+        "أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ",
+        "لَا إِلَهَ إِلَّا اللَّهُ"
+    )
+    var selectedIdx by remember { mutableIntStateOf(0) }
+    val isPlaying = snapshot.duaaState == DuaaPlaybackState.PLAYING
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Audio Recitations by Sheikh Mishary Rashid Alafasy
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = EmeraldSurface,
+            border = BorderStroke(1.2.dp, SacredGold.copy(alpha = 0.55f))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = if (isEn) {
+                        "Audio Adhkar — Sheikh Mishary Alafasy"
+                    } else {
+                        "الأذكار الصوتية — بصوت الشيخ مشاري العفاسي"
+                    },
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SacredGoldLight
+                )
+                if (isPlaying) {
+                    Text(
+                        text = snapshot.activeAudioTrack.label(isEn),
+                        fontSize = 12.sp,
+                        color = EmeraldAccent,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = onPlaySabah,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = SacredGoldMid)
+                    ) {
+                        Text(
+                            text = if (isEn) "Morning Adhkar" else "أذكار الصباح",
+                            color = EmeraldBg,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Button(
+                        onClick = onPlayMasaa,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = SacredGoldMid)
+                    ) {
+                        Text(
+                            text = if (isEn) "Evening Adhkar" else "أذكار المساء",
+                            color = EmeraldBg,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onPlayRiding,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, SacredGold.copy(alpha = 0.55f))
+                    ) {
+                        Text(
+                            text = if (isEn) "Short Riding Duaa" else "دعاء الركوب",
+                            color = SacredGoldLight,
+                            fontSize = 12.sp
+                        )
+                    }
+                    if (isPlaying) {
+                        OutlinedButton(
+                            onClick = onStopAudio,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, CrimsonAlert.copy(alpha = 0.7f))
+                        ) {
+                            Text(
+                                text = if (isEn) "Stop" else "إيقاف",
+                                color = CrimsonAlert,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Electronic Tasbeeh Counter
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = EmeraldSurface,
+            border = BorderStroke(1.dp, SacredGold.copy(alpha = 0.45f))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isEn) "Electronic Tasbeeh" else "السبحة الإلكترونية",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SacredGoldLight
+                    )
+                    TextButton(onClick = onResetTasbeeh) {
+                        Text(
+                            text = if (isEn) "Reset" else "تصفير",
+                            fontSize = 12.sp,
+                            color = MintMuted
+                        )
+                    }
+                }
+
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Text(
+                        text = phrases[selectedIdx],
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CreamText,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.clickable {
+                            selectedIdx = (selectedIdx + 1) % phrases.size
+                        }
+                    )
+                }
+
+                Text(
+                    text = if (isEn) "Tap phrase to switch • Tap circle to count" else "اضغط على الذكر للتغيير • واضغط الدائرة للتسبيح",
+                    fontSize = 11.sp,
+                    color = MintMuted
+                )
+
+                Box(
+                    modifier = Modifier
+                        .size(104.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(SacredGoldLight, SacredGoldMid, SacredGoldDeep)
+                            )
+                        )
+                        .clickable(onClick = onIncrementTasbeeh),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "${snapshot.tasbeehCount}",
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = EmeraldBg
+                    )
+                }
+            }
+        }
+
+        // Readable Duaa Leaving Home & Adhkar Summary
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = EmeraldSurface,
+            border = BorderStroke(1.dp, EmeraldBorder)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = if (isEn) "Duaa Leaving Home" else "دعاء الخروج من المنزل",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SacredGoldLight
+                )
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Text(
+                        text = "«بِسْمِ اللَّهِ، تَوَكَّلْتُ عَلَى اللَّهِ، وَلَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ».",
+                        fontSize = 16.sp,
+                        lineHeight = 26.sp,
+                        color = CreamText
+                    )
+                }
+                HorizontalDivider(color = EmeraldBorder)
+                Text(
+                    text = if (isEn) "Daily Protection Adhkar" else "من أذكار الصباح والمساء",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SacredGoldLight
+                )
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Text(
+                        text = "• «بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ» (٣ مرات).\n• «أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ» (٣ مرات).",
+                        fontSize = 14.sp,
+                        lineHeight = 24.sp,
+                        color = MintSecondary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun DedicationScreen(
     isEn: Boolean,
     snapshot: DriveSnapshot,
     missingPermissions: List<String>,
+    isBatteryExempt: Boolean,
     onRequestPermissions: () -> Unit,
+    onRequestBatteryExemption: () -> Unit,
+    onShareApp: () -> Unit,
     onDialDeveloper: () -> Unit
 ) {
     Column(
@@ -1516,6 +1869,38 @@ private fun DedicationScreen(
                     color = MintSecondary,
                     textAlign = TextAlign.Center
                 )
+
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = EmeraldSurfaceElevated,
+                    border = BorderStroke(1.dp, SacredGold.copy(alpha = 0.35f))
+                ) {
+                    Text(
+                        text = if (isEn) {
+                            "Travel Duaa recited in your trips: ${snapshot.totalDuaaPlaysCount} times"
+                        } else {
+                            "تم تشغيل دعاء السفر في رحلاتك: ${snapshot.totalDuaaPlaysCount} مرة"
+                        },
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SacredGoldLight,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                    )
+                }
+
+                Button(
+                    onClick = onShareApp,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = SacredGoldMid)
+                ) {
+                    Text(
+                        text = if (isEn) "Share App as Sadaqah Jariyah" else "مشاركة التطبيق كصدقة جارية",
+                        color = EmeraldBg,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
 
@@ -1559,7 +1944,7 @@ private fun DedicationScreen(
             }
         }
 
-        // Background Monitor & Permissions Status Card (Full Width)
+        // Background Monitor, Battery & Permissions Status Card (Full Width)
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
@@ -1573,7 +1958,7 @@ private fun DedicationScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = if (isEn) "Service & Permissions" else "حالة الخدمة والأذونات",
+                    text = if (isEn) "Service, Battery & Permissions" else "حالة الخدمة والبطارية والأذونات",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = SacredGoldLight
@@ -1618,7 +2003,50 @@ private fun DedicationScreen(
                         color = if (missingPermissions.isEmpty()) EmeraldAccent else CrimsonAlert
                     )
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = if (isEn) "Battery Exemption" else "استثناء البطارية (سامسونج)",
+                        fontSize = 13.sp,
+                        color = MintSecondary
+                    )
+                    Text(
+                        text = if (isBatteryExempt) {
+                            if (isEn) "Unrestricted" else "مُستثنى (ممتاز)"
+                        } else {
+                            if (isEn) "Restricted" else "مقيّد"
+                        },
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isBatteryExempt) EmeraldAccent else SacredGoldMid
+                    )
+                }
+                if (!isBatteryExempt) {
+                    OutlinedButton(
+                        onClick = onRequestBatteryExemption,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, SacredGold.copy(alpha = 0.55f))
+                    ) {
+                        Text(
+                            text = if (isEn) "Allow Unrestricted Background Battery" else "استثناء التطبيق من قيود البطارية",
+                            color = SacredGoldLight,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
                 if (missingPermissions.isNotEmpty()) {
+                    val missingSummary = missingPermissions.joinToString(" • ") {
+                        permissionDisplayName(it, isEn)
+                    }
+                    Text(
+                        text = if (isEn) "Missing: $missingSummary" else "الناقص: $missingSummary",
+                        fontSize = 11.sp,
+                        color = MintSecondary
+                    )
                     Button(
                         onClick = onRequestPermissions,
                         modifier = Modifier.fillMaxWidth(),
@@ -1629,6 +2057,19 @@ private fun DedicationScreen(
                             text = if (isEn) "Grant Permissions" else "منح الأذونات الآن",
                             color = EmeraldBg,
                             fontWeight = FontWeight.Bold
+                        )
+                    }
+                    val settingsContext = LocalContext.current
+                    OutlinedButton(
+                        onClick = { openAppSettings(settingsContext) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, SacredGold.copy(alpha = 0.5f))
+                    ) {
+                        Text(
+                            text = if (isEn) "Open App Settings" else "فتح إعدادات الأذونات",
+                            color = SacredGoldLight,
+                            fontSize = 12.sp
                         )
                     }
                 }
@@ -1771,6 +2212,66 @@ private fun NavPersonIcon(color: Color) {
     }
 }
 
+@Composable
+private fun NavTasbeehIcon(color: Color) {
+    Canvas(modifier = Modifier.size(20.dp)) {
+        val w = size.width
+        val h = size.height
+        drawCircle(
+            color = color,
+            radius = w * 0.34f,
+            center = Offset(w * 0.50f, h * 0.54f),
+            style = Stroke(width = 1.8.dp.toPx())
+        )
+        drawCircle(
+            color = color,
+            radius = 2.dp.toPx(),
+            center = Offset(w * 0.50f, h * 0.16f)
+        )
+        drawCircle(
+            color = color,
+            radius = 2.2.dp.toPx(),
+            center = Offset(w * 0.50f, h * 0.54f)
+        )
+    }
+}
+
+private fun isIgnoringBatteryOptimizations(context: android.content.Context): Boolean {
+    val pm = context.getSystemService(PowerManager::class.java) ?: return true
+    return pm.isIgnoringBatteryOptimizations(context.packageName)
+}
+
+@SuppressLint("BatteryLife")
+private fun requestIgnoreBatteryOptimization(context: android.content.Context) {
+    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+        data = Uri.parse("package:${context.packageName}")
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(intent) }.onFailure {
+        openAppSettings(context)
+    }
+}
+
+private fun shareSadaqahApp(context: android.content.Context, isEn: Boolean) {
+    val text = if (isEn) {
+        "Duaa AlSafar Smart — Automatically plays Travel Duaa and Morning/Evening Adhkar in Sheikh Mishary Rashid Alafasy's voice when driving. Sadaqah Jariyah for Gaber Mohamed Mehany, please keep him in your prayers."
+    } else {
+        "تطبيق دعاء السفر الذكي — يشغل دعاء السفر وأذكار الصباح والمساء تلقائياً بصوت الشيخ مشاري راشد العفاسي عند ركوب السيارة.\nصدقة جارية على روح والدي جابر محمد مهني — نسألكم الدعاء له بالرحمة والمغفرة."
+    }
+    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    runCatching {
+        context.startActivity(
+            Intent.createChooser(
+                sendIntent,
+                if (isEn) "Share App" else "مشاركة التطبيق"
+            )
+        )
+    }
+}
+
 private fun formatMillis(ms: Long): String {
     val totalSec = (ms / 1000L).coerceAtLeast(0L)
     val mins = totalSec / 60L
@@ -1789,8 +2290,7 @@ private fun resolveFileName(context: android.content.Context, uri: Uri): String?
 
 private fun checkMissingPermissions(context: android.content.Context): List<String> {
     val needed = mutableListOf(
-        Manifest.permission.ACCESS_FINE_LOCATION,
-        Manifest.permission.READ_PHONE_STATE
+        Manifest.permission.ACCESS_FINE_LOCATION
     )
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         needed.add(Manifest.permission.BLUETOOTH_CONNECT)
@@ -1801,6 +2301,26 @@ private fun checkMissingPermissions(context: android.content.Context): List<Stri
     return needed.filter {
         ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
     }
+}
+
+private fun permissionDisplayName(permission: String, isEn: Boolean): String {
+    return when (permission) {
+        Manifest.permission.ACCESS_FINE_LOCATION ->
+            if (isEn) "Precise Location" else "الموقع الدقيق"
+        Manifest.permission.BLUETOOTH_CONNECT ->
+            if (isEn) "Nearby Devices (Bluetooth)" else "الأجهزة المجاورة (البلوتوث)"
+        Manifest.permission.POST_NOTIFICATIONS ->
+            if (isEn) "Notifications" else "الإشعارات"
+        else -> permission.substringAfterLast('.')
+    }
+}
+
+private fun openAppSettings(context: android.content.Context) {
+    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+        data = Uri.fromParts("package", context.packageName, null)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(intent) }
 }
 
 @SuppressLint("MissingPermission")

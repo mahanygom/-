@@ -255,7 +255,9 @@ export function MidnightCockpitStage({
               </h2>
               <p className="text-xs text-slate-300 truncate">
                 {customAudioName ||
-                  (isEn ? 'Sheikh Yasser Al-Dosari' : DEFAULT_DUAA_RECITER)}
+                  (isEn
+                    ? 'Sheikh Mishary Rashid Alafasy'
+                    : DEFAULT_DUAA_RECITER)}
               </p>
             </div>
           </div>

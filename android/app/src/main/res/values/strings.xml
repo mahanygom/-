@@ -3,4 +3,10 @@
     <string name="app_name">Duaa AlSafar</string>
     <string name="duaa_safar_text">سُبحانَ الذي سخَّرَ لنا هذا وما كُنّا له مُقرِنين، وإنّا إلى ربِّنا لَمُنقَلِبون. اللهم إنّا نسألُك في سَفَرِنا هذا البِرَّ والتَّقوى، ومِنَ العَمَلِ ما ترضى، اللهم هوِّن علينا سفرَنا هذا واطوِ عنّا بُعدَه، اللهم أنتَ الصاحبُ في السفر والخليفةُ في الأهل، اللهم إنّي أعوذُ بك مِن وَعثاءِ السفر، وكآبةِ المنظر، وسوءِ المُنقلَبِ في المالِ والأهل.</string>
     <string name="duaa_return_text">آيِبُونَ، تَائِبُونَ، عَابِدُونَ، لِرَبِّنَا حَامِدُونَ.</string>
+    <string name="widget_description">تشغيل دعاء السفر الذكي أو تفعيل وضع الراكب بلمسة واحدة</string>
+    <string name="widget_title_default">دعاء السفر الذكي</string>
+    <string name="widget_status_default">بصوت الشيخ مشاري راشد العفاسي</string>
+    <string name="widget_play_duaa">تشغيل الدعاء</string>
+    <string name="widget_passenger">أنا راكب</string>
+    <string name="quick_tile_label">دعاء السفر</string>
 </resources>

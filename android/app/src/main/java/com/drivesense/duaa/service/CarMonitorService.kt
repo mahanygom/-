@@ -23,10 +23,12 @@ import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import com.drivesense.duaa.R
 import com.drivesense.duaa.audio.DuaaAudioPlayer
 import com.drivesense.duaa.data.RulesStore
 import com.drivesense.duaa.engine.ContextEvaluator
 import com.drivesense.duaa.engine.TimingTracker
+import com.drivesense.duaa.model.ActiveAudioTrack
 import com.drivesense.duaa.model.AppLanguage
 import com.drivesense.duaa.model.BluetoothConnectionType
 import com.drivesense.duaa.model.DuaaPlaybackState
@@ -35,6 +37,7 @@ import com.drivesense.duaa.model.EngineState
 import com.drivesense.duaa.model.SignalsSnapshot
 import com.drivesense.duaa.model.UserOverride
 import com.drivesense.duaa.ui.MainActivity
+import com.drivesense.duaa.widget.DuaaWidgetProvider
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
@@ -63,6 +66,9 @@ class CarMonitorService : Service() {
         const val ACTION_BT_DISCONNECTED = "com.drivesense.duaa.action.BT_DISCONNECTED"
         const val ACTION_TOGGLE_PASSENGER = "com.drivesense.duaa.action.TOGGLE_PASSENGER"
         const val ACTION_TEST_DUAA = "com.drivesense.duaa.action.TEST_DUAA"
+        const val ACTION_PLAY_RIDING = "com.drivesense.duaa.action.PLAY_RIDING"
+        const val ACTION_PLAY_SABAH = "com.drivesense.duaa.action.PLAY_SABAH"
+        const val ACTION_PLAY_MASAA = "com.drivesense.duaa.action.PLAY_MASAA"
         const val ACTION_STOP_DUAA = "com.drivesense.duaa.action.STOP_DUAA"
         const val ACTION_REFRESH_LANG = "com.drivesense.duaa.action.REFRESH_LANG"
 
@@ -75,16 +81,19 @@ class CarMonitorService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var monitorLoopJob: Job? = null
+    private var pendingPlaybackJob: Job? = null
 
     private lateinit var audioManager: AudioManager
     private lateinit var duaaPlayer: DuaaAudioPlayer
     private lateinit var fusedLocationClient: FusedLocationProviderClient
 
     private val timingTracker = TimingTracker()
+    private val connectedSavedCarMacs = mutableSetOf<String>()
     private var currentSignals = SignalsSnapshot()
     private var previousEngineState = EngineState.IDLE
     private var duaaPlayedThisTrip = false
     private var duaaState = DuaaPlaybackState.IDLE
+    private var activeAudioTrack = ActiveAudioTrack.DUAA_SAFAR
     private var locationActive = false
 
     private val locationCallback = object : LocationCallback() {
@@ -139,6 +148,7 @@ class CarMonitorService : Service() {
 
         checkAlreadyConnectedCarAudio()
         RulesStore.updateSnapshot { it.copy(serviceRunning = true) }
+        DuaaWidgetProvider.updateAllWidgets(this)
         startMonitorLoop()
     }
 
@@ -149,6 +159,7 @@ class CarMonitorService : Service() {
                 duaaPlayer.stop()
                 stopLocationUpdates()
                 RulesStore.updateSnapshot { it.copy(serviceRunning = false) }
+                DuaaWidgetProvider.updateAllWidgets(this)
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -170,14 +181,43 @@ class CarMonitorService : Service() {
                     UserOverride.NONE
                 } else {
                     duaaPlayer.stop()
+                    duaaState = DuaaPlaybackState.IDLE
                     UserOverride.PASSENGER
                 }
                 currentSignals = currentSignals.copy(userOverride = nextOverride)
                 evaluateAndPublish()
+                DuaaWidgetProvider.updateAllWidgets(this)
             }
             ACTION_TEST_DUAA -> {
-                playDuaaNow(
-                    if (isEn) "Manual Travel Duaa playback" else "تشغيل دعاء السفر يدوياً",
+                val useRidingOnly = RulesStore.rules.value.shortTripRidingOnly
+                playQueueNow(
+                    rawQueue = listOf(if (useRidingOnly) R.raw.duaa_riding else R.raw.duaa_safar),
+                    allowCustom = true,
+                    logMessage = if (isEn) "Manual Travel Duaa playback" else "تشغيل دعاء السفر يدوياً",
+                    isAutoTripTrigger = false
+                )
+            }
+            ACTION_PLAY_RIDING -> {
+                playQueueNow(
+                    rawQueue = listOf(R.raw.duaa_riding),
+                    allowCustom = false,
+                    logMessage = if (isEn) "Playing Short Riding Duaa" else "تشغيل دعاء الركوب المختصر",
+                    isAutoTripTrigger = false
+                )
+            }
+            ACTION_PLAY_SABAH -> {
+                playQueueNow(
+                    rawQueue = listOf(R.raw.adkar_sabah),
+                    allowCustom = false,
+                    logMessage = if (isEn) "Playing Morning Adhkar" else "تشغيل أذكار الصباح",
+                    isAutoTripTrigger = false
+                )
+            }
+            ACTION_PLAY_MASAA -> {
+                playQueueNow(
+                    rawQueue = listOf(R.raw.adkar_masaa),
+                    allowCustom = false,
+                    logMessage = if (isEn) "Playing Evening Adhkar" else "تشغيل أذكار المساء",
                     isAutoTripTrigger = false
                 )
             }
@@ -185,13 +225,15 @@ class CarMonitorService : Service() {
                 duaaPlayer.stop()
                 duaaState = DuaaPlaybackState.COMPLETED
                 RulesStore.appendLog(
-                    "${timeNow()} · ${if (isEn) "Duaa stopped from notification" else "إيقاف دعاء السفر من الإشعار"}"
+                    "${timeNow()} · ${if (isEn) "Audio stopped manually" else "إيقاف الصوت يدوياً"}"
                 )
                 evaluateAndPublish()
+                DuaaWidgetProvider.updateAllWidgets(this)
             }
             ACTION_REFRESH_LANG -> {
                 updateNotification(previousEngineState.label(isEn))
                 evaluateAndPublish()
+                DuaaWidgetProvider.updateAllWidgets(this)
             }
         }
         return START_STICKY
@@ -200,7 +242,12 @@ class CarMonitorService : Service() {
     private fun startMonitorLoop() {
         monitorLoopJob?.cancel()
         monitorLoopJob = serviceScope.launch {
+            var loopCounter = 0
             while (isActive) {
+                loopCounter += 1
+                if (connectedSavedCarMacs.isEmpty() && loopCounter % 5 == 0) {
+                    checkAlreadyConnectedCarAudio()
+                }
                 val isOnCall = isPhoneInCall()
                 val isMusicPlaying = !duaaPlayer.isPlaying && audioManager.isMusicActive
                 val isNight = isCurrentTimeNight()
@@ -215,15 +262,17 @@ class CarMonitorService : Service() {
                         isNightHours = isNight
                     )
                     if (isOnCall && duaaPlayer.isPlaying) {
+                        pendingPlaybackJob?.cancel()
                         duaaPlayer.stop()
                         duaaState = DuaaPlaybackState.INTERRUPTED_BY_CALL
                         duaaPlayedThisTrip = false
                         val msg = if (isEnglish()) {
-                            "Paused Duaa immediately for incoming call"
+                            "Paused audio immediately for incoming call"
                         } else {
-                            "إيقاف دعاء السفر فوراً لبدء مكالمة"
+                            "إيقاف الصوت فوراً لبدء مكالمة"
                         }
                         RulesStore.appendLog("${timeNow()} · $msg")
+                        DuaaWidgetProvider.updateAllWidgets(this@CarMonitorService)
                     }
                 }
                 evaluateAndPublish()
@@ -270,29 +319,51 @@ class CarMonitorService : Service() {
     private fun handleBluetoothConnected(mac: String, name: String?) {
         val rules = RulesStore.rules.value
         val isSavedCar = rules.savedCarMacs.any { it.equals(mac, ignoreCase = true) }
-        val type = if (isSavedCar) {
-            BluetoothConnectionType.MY_CAR
-        } else {
-            BluetoothConnectionType.OTHER_CAR
+
+        if (isSavedCar) {
+            val normalizedMac = mac.uppercase(Locale.US)
+            val alreadyConnected = connectedSavedCarMacs.contains(normalizedMac)
+            connectedSavedCarMacs.add(normalizedMac)
+
+            currentSignals = currentSignals.copy(
+                bluetoothType = BluetoothConnectionType.MY_CAR,
+                connectedDeviceName = name ?: rules.savedCarNames[mac] ?: mac
+            )
+            if (!alreadyConnected) {
+                val prefix = if (isEnglish()) "Saved car connected" else "اتصلت سيارتك"
+                RulesStore.appendLog("${timeNow()} · $prefix: ${name ?: mac}")
+            }
+            if (!rules.triggerOnBluetoothImmediately) {
+                startLocationUpdatesIfPermitted()
+            }
+            evaluateAndPublish()
+            DuaaWidgetProvider.updateAllWidgets(this)
+            return
         }
 
+        // Ignore non-car devices (e.g., Galaxy Watch, earbuds) whenever a saved car is connected
+        if (connectedSavedCarMacs.isNotEmpty() || currentSignals.bluetoothType == BluetoothConnectionType.MY_CAR) {
+            return
+        }
+
+        // Only treat unregistered devices as OTHER_CAR when no saved car is active
         currentSignals = currentSignals.copy(
-            bluetoothType = type,
+            bluetoothType = BluetoothConnectionType.OTHER_CAR,
             connectedDeviceName = name ?: mac
         )
-        val prefix = if (isEnglish()) "Bluetooth connected" else "اتصال بلوتوث"
-        RulesStore.appendLog("${timeNow()} · $prefix: ${name ?: mac}")
-
-        if (type == BluetoothConnectionType.MY_CAR) {
-            startLocationUpdatesIfPermitted()
-        }
         evaluateAndPublish()
+        DuaaWidgetProvider.updateAllWidgets(this)
     }
 
     private fun handleBluetoothDisconnected(mac: String) {
-        val rules = RulesStore.rules.value
-        val isSavedCar = rules.savedCarMacs.any { it.equals(mac, ignoreCase = true) }
-        if (isSavedCar || currentSignals.bluetoothType != BluetoothConnectionType.DISCONNECTED) {
+        val normalizedMac = mac.uppercase(Locale.US)
+        val removedSaved = connectedSavedCarMacs.removeAll { it.equals(normalizedMac, ignoreCase = true) }
+
+        if (removedSaved) {
+            if (connectedSavedCarMacs.isNotEmpty()) {
+                return
+            }
+            pendingPlaybackJob?.cancel()
             duaaPlayer.stop()
             stopLocationUpdates()
             duaaPlayedThisTrip = false
@@ -306,6 +377,20 @@ class CarMonitorService : Service() {
             val msg = if (isEnglish()) "Car Bluetooth disconnected" else "انفصل بلوتوث السيارة"
             RulesStore.appendLog("${timeNow()} · $msg")
             evaluateAndPublish()
+            DuaaWidgetProvider.updateAllWidgets(this)
+            return
+        }
+
+        // Never let watches/earbuds disconnecting interrupt an active saved-car session
+        if (connectedSavedCarMacs.isEmpty() && currentSignals.bluetoothType == BluetoothConnectionType.OTHER_CAR) {
+            currentSignals = currentSignals.copy(
+                bluetoothType = BluetoothConnectionType.DISCONNECTED,
+                connectedDeviceName = null,
+                speedKmh = 0f,
+                userOverride = UserOverride.NONE
+            )
+            evaluateAndPublish()
+            DuaaWidgetProvider.updateAllWidgets(this)
         }
     }
 
@@ -324,22 +409,39 @@ class CarMonitorService : Service() {
             val stateTitle = result.state.label(isEn)
             RulesStore.appendLog("${timeNow()} · $stateTitle")
             updateNotification(stateTitle)
+        }
 
-            if (result.state == EngineState.ACTIVE_DRIVING && result.audioAllowed) {
-                if (withinQuickStop) {
-                    duaaPlayedThisTrip = true
-                    duaaState = DuaaPlaybackState.COMPLETED
-                    val skipMsg = if (isEn) {
-                        "Quick stop (< ${rules.quickStopGraceMinutes}m) — Duaa skipped"
-                    } else {
-                        "توقف سريع (< ${rules.quickStopGraceMinutes} د) — لم يُعد الدعاء"
+        if (result.state == EngineState.ACTIVE_DRIVING && result.audioAllowed) {
+            if (withinQuickStop && !duaaPlayedThisTrip) {
+                duaaPlayedThisTrip = true
+                duaaState = DuaaPlaybackState.COMPLETED
+                val skipMsg = if (isEn) {
+                    "Quick stop (< ${rules.quickStopGraceMinutes}m) — Duaa skipped"
+                } else {
+                    "توقف سريع (< ${rules.quickStopGraceMinutes} د) — لم يُعد الدعاء"
+                }
+                RulesStore.appendLog("${timeNow()} · $skipMsg")
+            } else if (!duaaPlayedThisTrip && !duaaPlayer.isPlaying && pendingPlaybackJob?.isActive != true) {
+                duaaPlayedThisTrip = true
+                val delayMs = if (rules.triggerOnBluetoothImmediately) 2200L else 0L
+                pendingPlaybackJob = serviceScope.launch {
+                    if (delayMs > 0L) {
+                        delay(delayMs)
                     }
-                    RulesStore.appendLog("${timeNow()} · $skipMsg")
-                } else if (!rules.playOncePerTrip || !duaaPlayedThisTrip) {
-                    playDuaaNow(
-                        if (isEn) "Auto-playing Travel Duaa" else "تشغيل دعاء السفر تلقائياً",
-                        isAutoTripTrigger = true
-                    )
+                    val stillSafe = !isPhoneInCall() &&
+                        currentSignals.userOverride == UserOverride.NONE &&
+                        (connectedSavedCarMacs.isNotEmpty() || !RulesStore.rules.value.requireKnownCarBluetooth)
+                    if (stillSafe) {
+                        val autoQueue = buildAutoTripQueue(RulesStore.rules.value, System.currentTimeMillis())
+                        playQueueNow(
+                            rawQueue = autoQueue,
+                            allowCustom = true,
+                            logMessage = if (isEnglish()) "Auto-playing Travel Duaa" else "تشغيل دعاء السفر تلقائياً",
+                            isAutoTripTrigger = true
+                        )
+                    } else {
+                        duaaPlayedThisTrip = false
+                    }
                 }
             }
         }
@@ -350,6 +452,7 @@ class CarMonitorService : Service() {
                 state = result.state,
                 reason = result.reason,
                 duaaState = duaaState,
+                activeAudioTrack = activeAudioTrack,
                 duaaPlayedThisTrip = duaaPlayedThisTrip,
                 duaaPositionMs = duaaPlayer.currentPositionMs(),
                 duaaDurationMs = duaaPlayer.durationMs(),
@@ -359,6 +462,30 @@ class CarMonitorService : Service() {
         }
     }
 
+    private fun buildAutoTripQueue(rules: EngineRules, nowMs: Long): List<Int> {
+        val queue = mutableListOf<Int>()
+        queue.add(if (rules.shortTripRidingOnly) R.raw.duaa_riding else R.raw.duaa_safar)
+
+        val lastAt = RulesStore.lastDuaaPlayedAtMs
+        val elapsedHours = if (lastAt > 0L) (nowMs - lastAt) / 3_600_000.0 else 0.0
+        if (rules.enableReturnDuaa &&
+            rules.autoReturnPhraseAfterHours > 0 &&
+            elapsedHours >= rules.autoReturnPhraseAfterHours &&
+            elapsedHours <= 14.0
+        ) {
+            queue.add(R.raw.duaa_return)
+        }
+
+        if (rules.autoPlayMorningEveningAdhkar) {
+            val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            when (hour) {
+                in 4..11 -> queue.add(R.raw.adkar_sabah)
+                in 15..22 -> queue.add(R.raw.adkar_masaa)
+            }
+        }
+        return queue
+    }
+
     private fun isWithinQuickStopGrace(rules: EngineRules, nowMs: Long): Boolean {
         if (rules.quickStopGraceMinutes <= 0) return false
         val lastAt = RulesStore.lastDuaaPlayedAtMs
@@ -366,7 +493,12 @@ class CarMonitorService : Service() {
         return (nowMs - lastAt) < rules.quickStopGraceMinutes * 60_000L
     }
 
-    private fun playDuaaNow(logMessage: String, isAutoTripTrigger: Boolean) {
+    private fun playQueueNow(
+        rawQueue: List<Int>,
+        allowCustom: Boolean,
+        logMessage: String,
+        isAutoTripTrigger: Boolean
+    ) {
         val rules = RulesStore.rules.value
         val isEn = rules.language == AppLanguage.ENGLISH
         val volumePercent = when {
@@ -374,33 +506,47 @@ class CarMonitorService : Service() {
             rules.ensureAudibleVolume -> rules.targetVolumePercent
             else -> null
         }
+        val customUri = if (allowCustom) rules.customAudioUri else null
 
         RulesStore.appendLog("${timeNow()} · $logMessage")
-        duaaPlayer.play(
-            customAudioUri = rules.customAudioUri,
+        duaaPlayer.playSequence(
+            rawResIds = rawQueue,
+            customAudioUri = customUri,
             volumePercent = volumePercent,
+            onTrackChanged = { rawId ->
+                activeAudioTrack = when {
+                    !customUri.isNullOrBlank() && rawId == rawQueue.firstOrNull() -> ActiveAudioTrack.CUSTOM
+                    rawId == R.raw.duaa_riding -> ActiveAudioTrack.DUAA_RIDING
+                    rawId == R.raw.duaa_return -> ActiveAudioTrack.DUAA_RETURN
+                    rawId == R.raw.adkar_sabah -> ActiveAudioTrack.ADKAR_SABAH
+                    rawId == R.raw.adkar_masaa -> ActiveAudioTrack.ADKAR_MASAA
+                    else -> ActiveAudioTrack.DUAA_SAFAR
+                }
+                updateNotification(activeAudioTrack.label(isEnglish()))
+                DuaaWidgetProvider.updateAllWidgets(this@CarMonitorService)
+            },
             onStarted = {
                 duaaState = DuaaPlaybackState.PLAYING
-                duaaPlayedThisTrip = true
                 if (isAutoTripTrigger) {
+                    duaaPlayedThisTrip = true
                     RulesStore.recordDuaaPlayed(this, System.currentTimeMillis())
                 }
-                updateNotification(
-                    if (isEn) "Reciting Travel Duaa..." else "جاري تشغيل دعاء السفر..."
-                )
+                DuaaWidgetProvider.updateAllWidgets(this@CarMonitorService)
             },
             onCompleted = {
                 if (duaaState == DuaaPlaybackState.PLAYING) {
                     duaaState = DuaaPlaybackState.COMPLETED
                     updateNotification(previousEngineState.label(isEnglish()))
+                    DuaaWidgetProvider.updateAllWidgets(this@CarMonitorService)
                 }
             },
             onInterrupted = {
                 duaaState = DuaaPlaybackState.INTERRUPTED_BY_CALL
                 duaaPlayedThisTrip = false
                 updateNotification(
-                    if (isEnglish()) "Duaa paused for active call" else "توقف الدعاء لوجود مكالمة"
+                    if (isEnglish()) "Audio paused for active call" else "توقف الصوت لوجود مكالمة"
                 )
+                DuaaWidgetProvider.updateAllWidgets(this@CarMonitorService)
             }
         )
     }
@@ -468,7 +614,16 @@ class CarMonitorService : Service() {
             } else {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
             }
-            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, serviceTypes)
+            try {
+                ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, serviceTypes)
+            } catch (_: SecurityException) {
+                ServiceCompat.startForeground(
+                    this,
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                )
+            }
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
@@ -505,7 +660,7 @@ class CarMonitorService : Service() {
             .setContentText(contentText)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentIntent(openIntent)
-            .addAction(0, if (isEn) "Stop Duaa" else "إيقاف الدعاء", stopDuaaIntent)
+            .addAction(0, if (isEn) "Stop Audio" else "إيقاف الصوت", stopDuaaIntent)
             .addAction(0, if (isEn) "I'm a Passenger" else "أنا راكب", passengerIntent)
             .setOngoing(true)
             .setSilent(true)
@@ -536,6 +691,7 @@ class CarMonitorService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        pendingPlaybackJob?.cancel()
         duaaPlayer.stop()
         stopLocationUpdates()
         monitorLoopJob?.cancel()
@@ -543,7 +699,7 @@ class CarMonitorService : Service() {
         try {
             unregisterReceiver(btReceiver)
         } catch (_: IllegalArgumentException) {
-            // Ignore if already unregistered
+            // Ignore
         }
     }
 

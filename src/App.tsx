@@ -8,6 +8,7 @@ import {
 import { getScenarios } from './engine/scenarios';
 import { useRealSensors } from './hooks/useRealSensors';
 import {
+  ActiveAudioTrack,
   AppLanguage,
   BluetoothState,
   DecisionLogEntry,
@@ -55,11 +56,21 @@ function formatAudioSeconds(sec: number): string {
 
 function loadSavedRules(): EngineRules {
   try {
-    const raw = localStorage.getItem('drivesense_rules_v1');
+    const raw = localStorage.getItem('drivesense_rules_v2');
     if (!raw) return DEFAULT_RULES;
     return { ...DEFAULT_RULES, ...JSON.parse(raw) };
   } catch {
     return DEFAULT_RULES;
+  }
+}
+
+function loadSavedCount(key: string): number {
+  try {
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? Number.parseInt(raw, 10) : 0;
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+  } catch {
+    return 0;
   }
 }
 
@@ -107,10 +118,19 @@ export default function App() {
   const [activeScenarioId, setActiveScenarioId] = useState<string | null>(null);
   const [scenarioStepLabel, setScenarioStepLabel] = useState<string | null>(null);
   const [duaaStatus, setDuaaStatus] = useState<DuaaStatus>('idle');
+  const [activeAudioTrack, setActiveAudioTrack] =
+    useState<ActiveAudioTrack>('duaa_safar');
   const [duaaPlayedThisTrip, setDuaaPlayedThisTrip] = useState<boolean>(false);
   const [customAudioUrl, setCustomAudioUrl] = useState<string | null>(null);
   const [customAudioName, setCustomAudioName] = useState<string | null>(null);
   const [audioNotice, setAudioNotice] = useState<string | null>(null);
+  const [shareNotice, setShareNotice] = useState<string | null>(null);
+  const [totalDuaaPlaysCount, setTotalDuaaPlaysCount] = useState<number>(() =>
+    loadSavedCount('drivesense_duaa_count'),
+  );
+  const [tasbeehCount, setTasbeehCount] = useState<number>(() =>
+    loadSavedCount('drivesense_tasbeeh_count'),
+  );
   const [duaaProgress, setDuaaProgress] = useState<{
     current: number;
     duration: number;
@@ -134,14 +154,26 @@ export default function App() {
     }
   }, [lang]);
 
-  // Persist custom rules
+  // Persist custom rules & counters
   useEffect(() => {
     try {
-      localStorage.setItem('drivesense_rules_v1', JSON.stringify(rules));
+      localStorage.setItem('drivesense_rules_v2', JSON.stringify(rules));
     } catch {
       // Ignore storage errors
     }
   }, [rules]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        'drivesense_duaa_count',
+        String(totalDuaaPlaysCount),
+      );
+      localStorage.setItem('drivesense_tasbeeh_count', String(tasbeehCount));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [totalDuaaPlaysCount, tasbeehCount]);
 
   // Tick every 250ms so dwell countdowns and post-call grace period update smoothly
   useEffect(() => {
@@ -154,9 +186,11 @@ export default function App() {
   // Track timing transitions when signals or rules change
   useEffect(() => {
     const currentNow = Date.now();
-    const speedConfirmed = signals.speedKmh >= rules.speedThresholdKmh;
     const isKnownCar =
       signals.bluetooth === 'my_car' || signals.bluetooth === 'family_car';
+    const immediateBt = rules.triggerOnBluetoothImmediately && isKnownCar;
+    const speedConfirmed =
+      immediateBt || signals.speedKmh >= rules.speedThresholdKmh;
     const hasCarCandidate =
       isKnownCar || (!rules.requireKnownCarBluetooth && speedConfirmed);
 
@@ -221,6 +255,7 @@ export default function App() {
     signals.userOverride,
     rules.speedThresholdKmh,
     rules.requireKnownCarBluetooth,
+    rules.triggerOnBluetoothImmediately,
   ]);
 
   const { evaluation, nextConfirmedDriving } = useMemo(
@@ -253,16 +288,27 @@ export default function App() {
   );
 
   const triggerDuaaPlayback = useCallback(
-    (reasonTitle: string, recordForQuickStop = true) => {
+    (
+      reasonTitle: string,
+      recordForQuickStop = true,
+      trackOverride?: Exclude<ActiveAudioTrack, 'custom'>,
+    ) => {
       setAudioNotice(null);
       setDuaaProgress({ current: 0, duration: 0 });
       playDuaaSafar({
-        customAudioUrl,
+        customAudioUrl: trackOverride ? null : customAudioUrl,
         volumePercent: evaluation.effectiveVolumePercent,
         isReturnTrip: signals.isReturnTrip && rules.enableReturnDuaa,
+        shortRidingOnly: rules.shortTripRidingOnly,
+        autoContinueAdhkar: rules.autoPlayMorningEveningAdhkar,
+        trackOverride,
+        onTrackChange: setActiveAudioTrack,
         onStart: () => {
           setDuaaStatus('playing');
-          setDuaaPlayedThisTrip(true);
+          if (!trackOverride) {
+            setDuaaPlayedThisTrip(true);
+            setTotalDuaaPlaysCount((c) => c + 1);
+          }
           if (recordForQuickStop) {
             setTiming((prev) => ({ ...prev, lastDuaaPlayedAt: Date.now() }));
           }
@@ -280,13 +326,13 @@ export default function App() {
       appendLog({
         state: 'ACTIVE_DRIVING',
         title: reasonTitle,
-        detail: customAudioName
+        detail: customAudioName && !trackOverride
           ? isEn
             ? `Playing custom audio (${customAudioName}) at ${evaluation.effectiveVolumePercent}% volume.`
             : `تشغيل الملف الصوتي (${customAudioName}) بمستوى صوت ${evaluation.effectiveVolumePercent}%.`
           : isEn
-            ? `Playing Travel Duaa (Sheikh Yasser Al-Dosari) at ${evaluation.effectiveVolumePercent}% volume.`
-            : `تشغيل دعاء السفر (${DEFAULT_DUAA_RECITER}) بمستوى صوت ${evaluation.effectiveVolumePercent}%.`,
+            ? `Playing Sheikh Mishary Rashid Alafasy (${trackOverride || (rules.shortTripRidingOnly ? 'duaa_riding' : 'duaa_safar')}) at ${evaluation.effectiveVolumePercent}% volume.`
+            : `تشغيل ${DEFAULT_DUAA_RECITER} بمستوى صوت ${evaluation.effectiveVolumePercent}%.`,
         kind: 'activated',
       });
     },
@@ -296,10 +342,47 @@ export default function App() {
       customAudioUrl,
       evaluation.effectiveVolumePercent,
       isEn,
+      rules.autoPlayMorningEveningAdhkar,
       rules.enableReturnDuaa,
+      rules.shortTripRidingOnly,
       signals.isReturnTrip,
     ],
   );
+
+  const handleShareApp = useCallback(async () => {
+    const shareText = isEn
+      ? 'Duaa AlSafar Smart — Auto Travel Duaa & Adhkar by Sheikh Mishary Rashid Alafasy. Ongoing Sadaqah Jariyah for Gaber Mohamed Mehany. Please pray for his mercy and forgiveness.'
+      : 'تطبيق دعاء السفر الذكي — تشغيل تلقائي لدعاء السفر وأذكار الصباح والمساء بصوت الشيخ مشاري راشد العفاسي. صدقة جارية على روح والدي الحاج جابر محمد مهني رحمه الله.';
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: isEn ? 'Duaa AlSafar Smart' : 'دعاء السفر الذكي',
+          text: shareText,
+          url: window.location.href,
+        });
+        setShareNotice(isEn ? 'Shared with gratitude' : 'جزاك الله خيراً على المشاركة');
+      } else {
+        await navigator.clipboard.writeText(`${shareText}\n${window.location.href}`);
+        setShareNotice(
+          isEn
+            ? 'Sadaqah message copied to clipboard'
+            : 'تم نسخ رسالة الصدقة الجارية والرابط للمشاركة',
+        );
+      }
+    } catch {
+      try {
+        await navigator.clipboard.writeText(`${shareText}\n${window.location.href}`);
+        setShareNotice(
+          isEn
+            ? 'Sadaqah message copied to clipboard'
+            : 'تم نسخ رسالة الصدقة الجارية والرابط للمشاركة',
+        );
+      } catch {
+        setShareNotice(null);
+      }
+    }
+    window.setTimeout(() => setShareNotice(null), 3500);
+  }, [isEn]);
 
   // Reset trip-once flag when disconnecting from car
   useEffect(() => {
@@ -744,9 +827,13 @@ export default function App() {
               rules={rules}
               evaluation={evaluation}
               duaaStatus={duaaStatus}
+              activeAudioTrack={activeAudioTrack}
               duaaProgress={duaaProgress}
               soundEnabled={soundEnabled}
               customAudioName={customAudioName}
+              totalDuaaPlaysCount={totalDuaaPlaysCount}
+              tasbeehCount={tasbeehCount}
+              shareNotice={shareNotice}
               onToggleSound={() => {
                 const next = !soundEnabled;
                 setSoundEnabled(next);
@@ -763,6 +850,13 @@ export default function App() {
                   false,
                 )
               }
+              onPlayTrack={(track) =>
+                triggerDuaaPlayback(
+                  isEn ? `Playing ${track}` : `تشغيل المقطع (${track})`,
+                  false,
+                  track,
+                )
+              }
               onStopDuaa={() => {
                 stopDuaaPlayback();
                 setDuaaStatus('completed');
@@ -770,6 +864,9 @@ export default function App() {
               onPickAudio={() => fileInputRef.current?.click()}
               onClearCustomAudio={clearCustomAudio}
               onUpdateSignals={(patch) => updateSignals(patch)}
+              onIncrementTasbeeh={() => setTasbeehCount((c) => c + 1)}
+              onResetTasbeeh={() => setTasbeehCount(0)}
+              onShareApp={handleShareApp}
             />
 
             {/* Intro Headline & Quick Settings */}
@@ -967,7 +1064,7 @@ export default function App() {
                       {customAudioName
                         ? customAudioName
                         : isEn
-                          ? 'Sheikh Yasser Al-Dosari'
+                          ? 'Sheikh Mishary Rashid Alafasy'
                           : DEFAULT_DUAA_RECITER}{' '}
                       · {isEn ? 'Volume:' : 'مستوى الصوت:'}{' '}
                       <span className="font-mono-tabular">
@@ -1090,7 +1187,7 @@ export default function App() {
                       <span>
                         {duaaProgress.duration > 0
                           ? formatAudioSeconds(duaaProgress.duration)
-                          : '00:51'}
+                          : '01:33'}
                       </span>
                     </div>
                     <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">

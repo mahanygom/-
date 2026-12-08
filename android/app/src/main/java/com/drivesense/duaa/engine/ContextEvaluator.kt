@@ -23,7 +23,9 @@ data class TimingTracker(
         }
         previousOnCall = signals.onCall
 
-        val speedConfirmed = signals.speedKmh >= rules.speedThresholdKmh
+        val immediateBt = rules.triggerOnBluetoothImmediately &&
+            signals.bluetoothType == BluetoothConnectionType.MY_CAR
+        val speedConfirmed = immediateBt || signals.speedKmh >= rules.speedThresholdKmh
         val hasCarCandidate = signals.bluetoothType == BluetoothConnectionType.MY_CAR ||
             (!rules.requireKnownCarBluetooth && speedConfirmed)
 
@@ -74,7 +76,8 @@ object ContextEvaluator {
 
         val hasMyCarBt = signals.bluetoothType == BluetoothConnectionType.MY_CAR
         val hasOtherCarBt = signals.bluetoothType == BluetoothConnectionType.OTHER_CAR
-        val speedConfirmed = signals.speedKmh >= rules.speedThresholdKmh
+        val immediateBt = rules.triggerOnBluetoothImmediately && hasMyCarBt
+        val speedConfirmed = immediateBt || signals.speedKmh >= rules.speedThresholdKmh
 
         if (hasOtherCarBt && rules.requireKnownCarBluetooth) {
             return EvaluationOutput(
@@ -171,27 +174,37 @@ object ContextEvaluator {
             )
         }
 
-        val motionElapsedSec = tracker.motionSatisfiedSinceMs?.let { (nowMs - it) / 1000.0 } ?: 0.0
-        if (motionElapsedSec < rules.dwellSeconds) {
-            val remaining = ceil(rules.dwellSeconds - motionElapsedSec).toInt().coerceAtLeast(1)
-            return EvaluationOutput(
-                state = EngineState.STANDBY,
-                reason = if (isEn) {
-                    "Verifying sustained driving motion (${remaining}s)..."
-                } else {
-                    "جاري التحقق من ثبات الحركة ($remaining ث)..."
-                },
-                audioAllowed = false,
-                nextConfirmedDriving = false
-            )
+        if (!immediateBt) {
+            val motionElapsedSec = tracker.motionSatisfiedSinceMs?.let { (nowMs - it) / 1000.0 } ?: 0.0
+            if (motionElapsedSec < rules.dwellSeconds) {
+                val remaining = ceil(rules.dwellSeconds - motionElapsedSec).toInt().coerceAtLeast(1)
+                return EvaluationOutput(
+                    state = EngineState.STANDBY,
+                    reason = if (isEn) {
+                        "Verifying sustained driving motion (${remaining}s)..."
+                    } else {
+                        "جاري التحقق من ثبات الحركة ($remaining ث)..."
+                    },
+                    audioAllowed = false,
+                    nextConfirmedDriving = false
+                )
+            }
         }
 
         return EvaluationOutput(
             state = EngineState.ACTIVE_DRIVING,
             reason = if (isEn) {
-                "All gates passed: your car connected, real motion confirmed, no active call."
+                if (immediateBt) {
+                    "Car Bluetooth connected (instant trigger active) with no active call."
+                } else {
+                    "All gates passed: your car connected, real motion confirmed, no active call."
+                }
             } else {
-                "اكتملت الشروط: سيارتك متصلة، تحركت فعلياً، ولا توجد مكالمة."
+                if (immediateBt) {
+                    "اتصل بلوتوث سيارتك (التشغيل الفوري مُفعل) ولا توجد مكالمة."
+                } else {
+                    "اكتملت الشروط: سيارتك متصلة، تحركت فعلياً، ولا توجد مكالمة."
+                }
             },
             audioAllowed = !(signals.mediaPlaying && rules.mediaConflictPolicy == MediaConflictPolicy.WAIT),
             nextConfirmedDriving = true
